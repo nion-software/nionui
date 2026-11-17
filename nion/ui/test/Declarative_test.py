@@ -463,6 +463,30 @@ class TestCanvasItemClass(unittest.TestCase):
                 self.assertEqual(first_item_handler, handler.item_handlers[0])
                 self.assertFalse(first_item_handler.closed)
 
+    def test_list_view_follows_inserts_after_another_list_view_of_its_items_closes(self) -> None:
+        # a closed list view stays in memory while its handler holds it in an attribute, and its list model may outlive
+        # both, as a list model shown in a dialog may. the closed list view must not make an item component for an
+        # inserted item, and a second list view of the same list model, opened after the first closed, must show the item.
+        list_model = ListModel.ListModel[str]("items", items=["a", "b"])
+
+        class Handler(ItemsHandler):
+            def __init__(self) -> None:
+                super().__init__()
+                self.list_model = list_model
+                self.list_view: Widgets.ListViewWidget | None = None
+                self.ui_view = Declarative.DeclarativeUI().create_list_view(items="list_model.items", item_component_id="item", item_height=20, name="list_view")
+
+        with event_loop_context() as event_loop:
+            closed_handler = Handler()
+            closed_widget = Declarative.DeclarativeWidget(TestUI.UserInterface(), event_loop, closed_handler)
+            closed_widget.close()
+            handler = Handler()
+            widget = Declarative.construct_widget(TestUI.UserInterface(), event_loop, handler)
+            with contextlib.closing(widget):
+                list_model.append_item("c")
+                self.assertEqual(["a", "b"], [item_handler.item for item_handler in closed_handler.item_handlers])
+                self.assertEqual(["a", "b", "c"], [item_handler.item for item_handler in handler.item_handlers])
+
     def test_list_view_closes_item_handlers_when_closed(self) -> None:
         # tests that closing the widget releases the item handlers, following the canvas item hierarchy.
         with event_loop_context() as event_loop:

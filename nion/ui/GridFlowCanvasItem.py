@@ -328,21 +328,20 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         self.wants_mouse_events = True
         self.focusable = True
         # internal variables
-        self.__selection_changed_listener = self.__selection.changed_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_selection_changed, self))
+        self.__selection_changed_listener: Event.EventListener | None = self.__selection.changed_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_selection_changed, self))
         self.__needs_size_to_content = False  # delay sizing during batch updates
         self.__needs_handle_selection_changed = False  # delay selection handling during batch updates
         self.__grid_flow_item_canvas_items = list[GridFlowItemCanvasItem]()
         # the canvas items currently drawn as selected, so that a selection change only visits the items whose drawn
         # state differs. like the list of canvas items, it is confined to the main thread.
         self.__selected_canvas_items = set[GridFlowItemCanvasItem]()
-        self.__item_inserted_listener = list_model.item_inserted_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_item_inserted, self))
-        self.__item_removed_listener = list_model.item_removed_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_item_removed, self))
+        self.__item_inserted_listener: Event.EventListener | None = list_model.item_inserted_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_item_inserted, self))
+        self.__item_removed_listener: Event.EventListener | None = list_model.item_removed_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_item_removed, self))
+        self.__begin_changes_listener: Event.EventListener | None = None
+        self.__end_changes_listener: Event.EventListener | None = None
         if hasattr(list_model, "begin_changes_event") and hasattr(list_model, "end_changes_event"):
             self.__begin_changes_listener = list_model.begin_changes_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__begin_changes, self))
             self.__end_changes_listener = list_model.end_changes_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__end_changes, self))
-        else:
-            self.__begin_changes_listener = None
-            self.__end_changes_listener = None
         self.__mouse_index: int | None = None
         self.__mouse_canvas_item: GridFlowItemCanvasItem | None = None
         self.__mouse_pressed = False
@@ -449,7 +448,14 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
             self.items_in_view_changed_event.fire()
 
     def close(self) -> None:
-        # release the scroll area so that a closed canvas item does not keep it alive or report its scrolling.
+        # the list model, the selection and the scroll area may outlive this canvas item, which may itself stay in memory
+        # after closing while something, such as the handler of a declarative list view, still refers to it. release them
+        # so that a closed canvas item does not keep the scroll area alive or react to changes in any of them.
+        self.__item_inserted_listener = None
+        self.__item_removed_listener = None
+        self.__begin_changes_listener = None
+        self.__end_changes_listener = None
+        self.__selection_changed_listener = None
         with self.__scroll_area_lock:
             self.__scroll_area = None
             self.__scroll_area_content_updated_listener = None

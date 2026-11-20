@@ -496,6 +496,16 @@ class GridLayout(CanvasItem.CanvasItemAbstractLayout):
         raise NotImplementedError()
 
 
+# each caller unpacks the two values, so the return type is a tuple.
+def _get_grid_columns(width: int, item_width: int) -> tuple[int, int]:
+    """Return the column count and column width of a grid of width with items of item_width.
+
+    The columns share the width, so a column can be wider or narrower than an item.
+    """
+    column_count = max(1, round(width / item_width))
+    return column_count, width // column_count
+
+
 class Grid2CanvasItemCompositionComposer(CanvasItem.CanvasItemCompositionComposer):
     def __init__(self,
                  canvas_item: CanvasItem.AbstractCanvasItem,
@@ -516,12 +526,11 @@ class Grid2CanvasItemCompositionComposer(CanvasItem.CanvasItemCompositionCompose
             drawing_context.translate(canvas_rect.left, canvas_rect.top)
             visible_rect -= canvas_rect.origin
             item_size = self.__item_size
-            n_columns = max(1, round(canvas_rect.width / item_size.width))
-            column_width = canvas_rect.width // n_columns
+            column_count, column_width = _get_grid_columns(canvas_rect.width, item_size.width)
             canvas_item_size = Geometry.IntSize(width=column_width, height=item_size.height)
             for index, child_composer in enumerate(child_composers):
-                row = index // n_columns
-                column = index - row * n_columns
+                row = index // column_count
+                column = index - row * column_count
                 child_canvas_rect = Geometry.IntRect(Geometry.IntPoint(y=row * canvas_item_size.height, x=column * canvas_item_size.width), canvas_item_size)
                 if visible_rect.intersects_rect(child_canvas_rect):
                     with drawing_context.saver():
@@ -530,8 +539,8 @@ class Grid2CanvasItemCompositionComposer(CanvasItem.CanvasItemCompositionCompose
 
     def _adjust_canvas_bounds(self, canvas_bounds: Geometry.IntRect) -> Geometry.IntRect:
         item_size = self.__item_size
-        n_columns = max(1, round(canvas_bounds.width / item_size.width))
-        item_rows = (len(self.__list_model.items) + n_columns - 1) // n_columns
+        column_count, _ = _get_grid_columns(canvas_bounds.width, item_size.width)
+        item_rows = (len(self.__list_model.items) + column_count - 1) // column_count
         canvas_bounds = Geometry.IntRect(canvas_bounds.origin, Geometry.IntSize(item_rows * item_size.height, canvas_bounds.width))
         return canvas_bounds
 
@@ -553,15 +562,15 @@ class GridCanvasItem2(GridFlowCanvasItem.GridFlowCanvasItem):
     def _handle_up_arrow(self, key: UserInterface.Key) -> bool:
         canvas_size = self.canvas_size
         if canvas_size:
-            n_columns = max(1, round(canvas_size.width / self.__item_size.width))
-            return self._adjust_selection_backward(n_columns, key.modifiers.shift)
+            column_count, _ = _get_grid_columns(canvas_size.width, self.__item_size.width)
+            return self._adjust_selection_backward(column_count, key.modifiers.shift)
         return False
 
     def _handle_down_arrow(self, key: UserInterface.Key) -> bool:
         canvas_size = self.canvas_size
         if canvas_size:
-            n_columns = max(1, round(canvas_size.width / self.__item_size.width))
-            return self._adjust_selection_forward(n_columns, key.modifiers.shift)
+            column_count, _ = _get_grid_columns(canvas_size.width, self.__item_size.width)
+            return self._adjust_selection_forward(column_count, key.modifiers.shift)
         return False
 
     def _handle_left_arrow(self, key: UserInterface.Key) -> bool:
@@ -572,14 +581,14 @@ class GridCanvasItem2(GridFlowCanvasItem.GridFlowCanvasItem):
 
     def _get_grid_flow_item_canvas_rect(self, index: int, canvas_size: Geometry.IntSize) -> Geometry.IntRect:
         item_size = self.__item_size
-        n_columns = max(1, round(canvas_size.width / item_size.width))
-        column_width = canvas_size.width // n_columns
+        column_count, column_width = _get_grid_columns(canvas_size.width, item_size.width)
         canvas_item_size = Geometry.IntSize(width=column_width, height=item_size.height)
-        row = index // n_columns
-        column = index - row * n_columns
+        row = index // column_count
+        column = index - row * column_count
         return Geometry.IntRect(Geometry.IntPoint(y=row * canvas_item_size.height, x=column * canvas_item_size.width), canvas_item_size)
 
     def _get_index_for_point(self, p: Geometry.IntPoint, canvas_size: Geometry.IntSize) -> int:
         item_size = self.__item_size
-        n_columns = max(1, round(canvas_size.width / item_size.width))
-        return round((p.y // item_size.height) * n_columns + (p.x // item_size.width))
+        column_count, column_width = _get_grid_columns(canvas_size.width, item_size.width)
+        # a grid of zero width has columns of zero width.
+        return (p.y // item_size.height) * column_count + (p.x // max(1, column_width))

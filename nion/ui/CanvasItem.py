@@ -2490,22 +2490,28 @@ class CanvasItemComposition(AbstractCanvasItem):
 
     def remove_all_canvas_items(self) -> None:
         """ Remove all canvas items from layout. Canvas items are closed. """
-        for canvas_item in reversed(self.canvas_items):
-            self._remove_canvas_item(canvas_item)
+        # removing from the end keeps the index of each remaining canvas item valid.
+        canvas_items = self.canvas_items
+        with self.batch_update():
+            for index in reversed(range(len(canvas_items))):
+                self._remove_canvas_item(canvas_items[index], index)
 
     def replace_canvas_item(self, old_canvas_item: AbstractCanvasItem, new_canvas_item: AbstractCanvasItem) -> None:
         """ Replace the given canvas item with the new one. Canvas item is closed. """
-        index = self.canvas_items.index(old_canvas_item)
-        self.remove_canvas_item(old_canvas_item)
-        self.insert_canvas_item(index, new_canvas_item)
+        with self.__canvas_items_lock:
+            index = self.__canvas_items.index(old_canvas_item)
+        with self.batch_update():
+            self.remove_canvas_item(old_canvas_item, index=index)
+            self.insert_canvas_item(index, new_canvas_item)
 
     def replace_canvas_items(self, canvas_items: typing.Sequence[AbstractCanvasItem]) -> None:
         """ Replace all canvas items with the given ones. Canvas items are closed. """
         for canvas_item in reversed(self.canvas_items):
             canvas_item._set_owner_thread(threading.current_thread())
-        self.remove_all_canvas_items()
-        for canvas_item in canvas_items:
-            self.add_canvas_item(canvas_item)
+        with self.batch_update():
+            self.remove_all_canvas_items()
+            for canvas_item in canvas_items:
+                self.add_canvas_item(canvas_item)
 
     def _will_wrap_child_canvas_item(self) -> typing.Any:
         return None

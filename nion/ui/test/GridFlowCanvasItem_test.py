@@ -73,6 +73,23 @@ class TestGridFlowCanvasItemClass(unittest.TestCase):
         self.assertEqual({2, 8}, drawn_selected_items(list_canvas_item))
         list_canvas_item.close()
 
+    def test_list_removal_keeps_item_order(self) -> None:
+        # a filter which narrows the list model removes each item at the index after the items it keeps. drawing and hit
+        # testing use separate lists of the canvas items, which have to stay in step.
+        list_model = ListModel.ListModel[int]("items", items=list(range(10)))
+        list_canvas_item = make_list_canvas_item(list_model, Selection.IndexedSelection())
+        for index in range(5):
+            list_model.remove_item(index)
+        list_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=300, height=100))
+        self.assertEqual([1, 3, 5, 7, 9], [typing.cast(GridFlowCanvasItem.GridFlowItemCanvasItem, canvas_item).item for canvas_item in list_canvas_item.canvas_items])
+        # each item is 20px high.
+        items_at_points = list[list[int]]()
+        for row in range(5):
+            canvas_items = list_canvas_item.canvas_items_at_point(50, row * 20 + 10)
+            items_at_points.append([canvas_item.item for canvas_item in canvas_items if isinstance(canvas_item, GridFlowCanvasItem.GridFlowItemCanvasItem)])
+        self.assertEqual([[1], [3], [5], [7], [9]], items_at_points)
+        list_canvas_item.close()
+
     def test_removing_items_from_a_grid_draws_remaining_selected_items_as_selected(self) -> None:
         list_model = ListModel.ListModel[int]("items", items=list(range(10)))
         selection = Selection.IndexedSelection()

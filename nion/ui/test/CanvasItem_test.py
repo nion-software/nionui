@@ -2413,6 +2413,18 @@ class TestCanvasItemClass(unittest.TestCase):
         self.assertIsNone(second_canvas_item.container)
         composition.close()
 
+    def test_remove_canvas_item_ignores_stale_index(self) -> None:
+        # a caller may pass an index which an earlier change to the composition has made stale.
+        composition = CanvasItem.CanvasItemComposition()
+        first_canvas_item = composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        second_canvas_item = composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        third_canvas_item = composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        composition.remove_canvas_item(second_canvas_item, index=0)
+        self.assertEqual([first_canvas_item, third_canvas_item], list(composition.canvas_items))
+        composition.remove_canvas_item(third_canvas_item, index=5)
+        self.assertEqual([first_canvas_item], list(composition.canvas_items))
+        composition.close()
+
     def test_concurrent_parent_and_child_updates_do_not_deadlock(self) -> None:
         # Regression test for an AB-BA lock-order-inversion deadlock in AbstractCanvasItem's
         # batch-update mechanism. _end_batch_update used to call subclass hooks

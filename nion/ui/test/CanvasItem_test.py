@@ -2402,6 +2402,24 @@ class TestCanvasItemClass(unittest.TestCase):
         self.assertEqual([None, None, None], [canvas_item.container for canvas_item in canvas_items])
         composition.close()
 
+    def test_remove_all_canvas_items_repaints_once(self) -> None:
+        composition = CanvasItem.CanvasItemComposition()
+        for _ in range(3):
+            composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        update_count = composition._update_count
+        composition.remove_all_canvas_items()
+        self.assertEqual(update_count + 1, composition._update_count)
+        composition.close()
+
+    def test_replace_canvas_items_repaints_once(self) -> None:
+        composition = CanvasItem.CanvasItemComposition()
+        for _ in range(3):
+            composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        update_count = composition._update_count
+        composition.replace_canvas_items([CanvasItem.EmptyCanvasItem(), CanvasItem.EmptyCanvasItem()])
+        self.assertEqual(update_count + 1, composition._update_count)
+        composition.close()
+
     def test_replace_canvas_item_keeps_position(self) -> None:
         composition = CanvasItem.CanvasItemComposition()
         first_canvas_item = composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
@@ -2411,6 +2429,15 @@ class TestCanvasItemClass(unittest.TestCase):
         composition.replace_canvas_item(second_canvas_item, new_canvas_item)
         self.assertEqual([first_canvas_item, new_canvas_item, third_canvas_item], list(composition.canvas_items))
         self.assertIsNone(second_canvas_item.container)
+        composition.close()
+
+    def test_replace_canvas_item_repaints_once(self) -> None:
+        composition = CanvasItem.CanvasItemComposition()
+        composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        old_canvas_item = composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        update_count = composition._update_count
+        composition.replace_canvas_item(old_canvas_item, CanvasItem.EmptyCanvasItem())
+        self.assertEqual(update_count + 1, composition._update_count)
         composition.close()
 
     def test_remove_canvas_item_ignores_stale_index(self) -> None:

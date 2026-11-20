@@ -331,9 +331,10 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         self.__selection_changed_listener = self.__selection.changed_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_selection_changed, self))
         self.__needs_size_to_content = False  # delay sizing during batch updates
         self.__needs_handle_selection_changed = False  # delay selection handling during batch updates
+        # only the main thread changes the list of canvas items. _update_child reads it on other threads without a lock.
         self.__grid_flow_item_canvas_items = list[GridFlowItemCanvasItem]()
         # the canvas items currently drawn as selected, so that a selection change only visits the items whose drawn
-        # state differs. like the list of canvas items, it is confined to the main thread.
+        # state differs. it is confined to the main thread.
         self.__selected_canvas_items = set[GridFlowItemCanvasItem]()
         self.__item_inserted_listener = list_model.item_inserted_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_item_inserted, self))
         self.__item_removed_listener = list_model.item_removed_event.listen(ReferenceCounting.weak_partial(GridFlowCanvasItem.__handle_item_removed, self))
@@ -427,16 +428,32 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
                 self.__needs_size_to_content = True
 
     def _update_child(self, canvas_item: CanvasItem.AbstractCanvasItem) -> None:
-        # propagate the update unless we can positively confirm the item is scrolled out of view; otherwise
-        # updates would never reach the screen when this canvas item is not embedded in a scroll area.
-        index = self._grid_flow_item_canvas_items.index(typing.cast(GridFlowItemCanvasItem, canvas_item))
-        rect = self._rect_for_index(index)
+        # propagate the update unless the item is outside the visible rect of the scroll area. an update always
+        # propagates when this canvas item is not in a scroll area, so that it reaches the screen.
         scroll_area = self.container
         if isinstance(scroll_area, CanvasItem.ScrollAreaCanvasItem):
             visible_rect = scroll_area.visible_rect
-            if visible_rect and not rect.intersects_rect(visible_rect):
+            if visible_rect and not self.__item_touches_rect(canvas_item, visible_rect):
                 return
         self.update()
+
+    def __item_touches_rect(self, canvas_item: CanvasItem.AbstractCanvasItem, rect: Geometry.IntRect) -> bool:
+        # return whether the grid flow item canvas item intersects rect or touches its edge. this runs on any thread.
+        canvas_bounds = self.canvas_bounds
+        if not canvas_bounds:
+            # each item has the empty rect at the origin until this canvas item has a layout.
+            return Geometry.IntRect.empty_rect().intersects_rect(rect)
+        # only the items from just outside the top left of rect to its bottom right can touch it, so searching those
+        # keeps each update fast in a long list.
+        grid_flow_item_canvas_items = self.__grid_flow_item_canvas_items
+        start_index = max(0, self._get_index_for_point(rect.top_left - Geometry.IntSize(1, 1), canvas_bounds.size))
+        end_index = min(len(grid_flow_item_canvas_items), self._get_index_for_point(rect.bottom_right, canvas_bounds.size) + 1)
+        # the slice copies the items being searched. an item misjudged during an insert or remove still appears, since
+        # the insert or remove repaints this canvas item.
+        for index, grid_flow_item_canvas_item in enumerate(grid_flow_item_canvas_items[start_index:end_index], start_index):
+            if grid_flow_item_canvas_item is canvas_item:
+                return self._get_grid_flow_item_canvas_rect(index, canvas_bounds.size).intersects_rect(rect)
+        return False
 
     def _batch_update_ended(self) -> None:
         if self.__needs_handle_selection_changed:
@@ -523,6 +540,11 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         raise NotImplementedError()
 
     def _get_index_for_point(self, p: Geometry.IntPoint, canvas_size: Geometry.IntSize) -> int:
+        """Return the index of the item at p, in the flow order of _get_grid_flow_item_canvas_rect.
+
+        A subclass returns an index which agrees with _get_grid_flow_item_canvas_rect, since a search of the items near
+        a rect depends on it.
+        """
         raise NotImplementedError()
 
     def canvas_items_at_point(self, x: int, y: int) -> typing.List[CanvasItem.AbstractCanvasItem]:

@@ -337,6 +337,39 @@ class TestGridFlowCanvasItemClass(unittest.TestCase):
             self.assertEqual(update_count + 1, grid_canvas_item._update_count, f"item {index}")
         scroll_area_canvas_item.close()
 
+    def test_collapsed_grid_finds_items_in_view(self) -> None:
+        list_model = ListModel.ListModel[int]("items", items=list(range(20)))
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, Selection.IndexedSelection(), item_factory, GridFlowCanvasItem.GridFlowCanvasItemDelegate(), Geometry.IntSize(80, 80), key="items")
+        scroll_area_canvas_item = CanvasItem.ScrollAreaCanvasItem(grid_canvas_item)
+        scroll_area_canvas_item.auto_resize_contents = True
+        # a panel collapsed to zero width gives a grid of zero width, and the view shows the top of the grid.
+        scroll_area_canvas_item.layout_immediate(Geometry.IntSize(width=0, height=200))
+        item_canvas_items = [grid_flow_item_canvas_item._canvas_item for grid_flow_item_canvas_item in grid_canvas_item._grid_flow_item_canvas_items]
+        item_canvas_items_in_view = list(grid_canvas_item.item_canvas_items_in_view)
+        self.assertEqual(item_canvas_items[:len(item_canvas_items_in_view)], item_canvas_items_in_view)
+        scroll_area_canvas_item.close()
+
+    def test_grid_finds_item_anywhere_in_its_column(self) -> None:
+        # the item under the pointer receives hovers and context menus.
+        list_model = ListModel.ListModel[int]("items", items=list(range(3)))
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, Selection.IndexedSelection(), item_factory, GridFlowCanvasItem.GridFlowCanvasItemDelegate(), Geometry.IntSize(80, 80), key="items")
+        # three columns of 83px share the 250px width, and three of 76px share 230px.
+        for width, column_width in ((250, 83), (230, 76)):
+            grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=width, height=80))
+            for column in range(3):
+                for x in range(column * column_width, column * column_width + column_width):
+                    items_at_point = [canvas_item.item for canvas_item in grid_canvas_item.canvas_items_at_point(x, 40) if isinstance(canvas_item, GridFlowCanvasItem.GridFlowItemCanvasItem)]
+                    self.assertEqual([column], items_at_point, f"at x={x} in {width}px")
+        grid_canvas_item.close()
+
     def test_item_canvas_items_in_view_of_a_grid_are_the_items_scrolled_into_view(self) -> None:
         list_model = ListModel.ListModel[int]("items", items=list(range(1000)))
 

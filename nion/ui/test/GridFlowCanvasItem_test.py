@@ -290,6 +290,53 @@ class TestGridFlowCanvasItemClass(unittest.TestCase):
         self.assertEqual(item_canvas_items[50:56], list(list_canvas_item.item_canvas_items_in_view))
         scroll_area_canvas_item.close()
 
+    def test_list_repaints_item_partly_in_view(self) -> None:
+        list_model = ListModel.ListModel[int]("items", items=list(range(100)))
+        list_canvas_item = make_list_canvas_item(list_model, Selection.IndexedSelection())
+        scroll_area_canvas_item = CanvasItem.ScrollAreaCanvasItem(list_canvas_item)
+        scroll_area_canvas_item.layout_immediate(Geometry.IntSize(width=300, height=100))
+        # the view shows 1010px to 1110px, which holds parts of the 20px items at indexes 50 and 55.
+        scroll_area_canvas_item.update_content_origin(Geometry.IntPoint(y=-1010))
+        for index in (50, 55):
+            update_count = list_canvas_item._update_count
+            list_canvas_item._grid_flow_item_canvas_items[index].update()
+            self.assertEqual(update_count + 1, list_canvas_item._update_count, f"item {index}")
+        scroll_area_canvas_item.close()
+
+    def test_list_skips_repaint_out_of_view(self) -> None:
+        # an item updates when its thumbnail loads, even while it is out of view.
+        list_model = ListModel.ListModel[int]("items", items=list(range(100)))
+        list_canvas_item = make_list_canvas_item(list_model, Selection.IndexedSelection())
+        scroll_area_canvas_item = CanvasItem.ScrollAreaCanvasItem(list_canvas_item)
+        scroll_area_canvas_item.layout_immediate(Geometry.IntSize(width=300, height=100))
+        # the view shows 1010px to 1110px, which holds the 20px items at indexes 50 to 55.
+        scroll_area_canvas_item.update_content_origin(Geometry.IntPoint(y=-1010))
+        update_count = list_canvas_item._update_count
+        list_canvas_item._grid_flow_item_canvas_items[2].update()
+        list_canvas_item._grid_flow_item_canvas_items[90].update()
+        self.assertEqual(update_count, list_canvas_item._update_count)
+        scroll_area_canvas_item.close()
+
+    def test_grid_repaints_item_partly_in_view(self) -> None:
+        list_model = ListModel.ListModel[int]("items", items=list(range(1000)))
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, Selection.IndexedSelection(), item_factory, GridFlowCanvasItem.GridFlowCanvasItemDelegate(), Geometry.IntSize(80, 80), key="items")
+        scroll_area_canvas_item = CanvasItem.ScrollAreaCanvasItem(grid_canvas_item)
+        scroll_area_canvas_item.auto_resize_contents = True
+        # four columns of 82px share the 330px width.
+        scroll_area_canvas_item.layout_immediate(Geometry.IntSize(width=330, height=160))
+        # the view shows 8040px to 8200px, which holds parts of rows 100 and 102 of 80px each. row 100 starts with the
+        # item at index 400, and row 102 ends with the item at index 411.
+        scroll_area_canvas_item.update_content_origin(Geometry.IntPoint(y=-8040))
+        for index in (400, 411):
+            update_count = grid_canvas_item._update_count
+            grid_canvas_item._grid_flow_item_canvas_items[index].update()
+            self.assertEqual(update_count + 1, grid_canvas_item._update_count, f"item {index}")
+        scroll_area_canvas_item.close()
+
     def test_item_canvas_items_in_view_of_a_grid_are_the_items_scrolled_into_view(self) -> None:
         list_model = ListModel.ListModel[int]("items", items=list(range(1000)))
 
@@ -307,6 +354,48 @@ class TestGridFlowCanvasItemClass(unittest.TestCase):
         scroll_area_canvas_item.update_content_origin(Geometry.IntPoint(y=-8040))
         self.assertEqual(item_canvas_items[400:412], list(grid_canvas_item.item_canvas_items_in_view))
         scroll_area_canvas_item.close()
+
+    def test_grid_height_fits_every_row(self) -> None:
+        list_model = ListModel.ListModel[int]("items", items=list(range(20)))
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, Selection.IndexedSelection(), item_factory, GridFlowCanvasItem.GridFlowCanvasItemDelegate(), Geometry.IntSize(80, 80), key="items")
+        # four columns of 75px share the 300px width, so the 20 items take five rows of 80px.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=300, height=100))
+        self.assertEqual(Geometry.IntSize(width=300, height=400), grid_canvas_item.canvas_size)
+        grid_canvas_item.close()
+
+    def test_grid_down_arrow_selects_next_row(self) -> None:
+        list_model = ListModel.ListModel[int]("items", items=list(range(20)))
+        selection = Selection.IndexedSelection()
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, selection, item_factory, GridFlowCanvasItem.GridFlowCanvasItemDelegate(), Geometry.IntSize(80, 80), key="items")
+        # four columns of 75px share the 300px width.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=300, height=400))
+        selection.set(1)
+        grid_canvas_item.key_pressed(TestUI.Key("", "down", CanvasItem.KeyboardModifiers()))
+        self.assertEqual({5}, selection.indexes)
+        grid_canvas_item.close()
+
+    def test_grid_up_arrow_selects_previous_row(self) -> None:
+        list_model = ListModel.ListModel[int]("items", items=list(range(20)))
+        selection = Selection.IndexedSelection()
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, selection, item_factory, GridFlowCanvasItem.GridFlowCanvasItemDelegate(), Geometry.IntSize(80, 80), key="items")
+        # four columns of 75px share the 300px width.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=300, height=400))
+        selection.set(6)
+        grid_canvas_item.key_pressed(TestUI.Key("", "up", CanvasItem.KeyboardModifiers()))
+        self.assertEqual({2}, selection.indexes)
+        grid_canvas_item.close()
 
     def test_item_canvas_items_in_view_are_empty_while_a_container_is_hidden(self) -> None:
         # a list in a hidden tab, for instance, has no items in view.

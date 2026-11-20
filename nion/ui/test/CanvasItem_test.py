@@ -1524,6 +1524,18 @@ class TestCanvasItemClass(unittest.TestCase):
         self.assertEqual(canvas_item1.canvas_rect, Geometry.IntRect(origin=Geometry.IntPoint(x=0, y=0), size=Geometry.IntSize(width=256, height=480)))
         self.assertEqual(canvas_item2.canvas_rect, Geometry.IntRect(origin=Geometry.IntPoint(x=256, y=0), size=Geometry.IntSize(width=640-256, height=480)))
 
+    def test_splitter_drops_sizing_of_removed_child(self) -> None:
+        splitter = CanvasItem.SplitterCanvasItem("horizontal")
+        splitter.add_canvas_item(_TestCanvasItem())
+        second_canvas_item = splitter.add_canvas_item(_TestCanvasItem())
+        splitter.add_canvas_item(_TestCanvasItem())
+        splitter.splits = [0.2, 0.3, 0.5]
+        splitter.remove_canvas_item(second_canvas_item)
+        # a splitter without a layout is 640px wide. the first and last children keep their preferred 128px and 320px,
+        # and each gains half of the middle child's 192px.
+        self.assertEqual([0.35, 0.65], [round(split, 6) for split in splitter.splits])
+        splitter.close()
+
     def test_setting_splitter_values_after_adding_item_results_in_correct_layout(self) -> None:
         # setup canvas
         canvas_item = CanvasItem.CanvasItemComposition()
@@ -2381,6 +2393,25 @@ class TestCanvasItemClass(unittest.TestCase):
         self.assertEqual([], errors)
         self.assertEqual(1, close_counts.get(id(item_to_remove), 0))
         self.assertEqual(1, composition.canvas_items_count)
+
+    def test_remove_all_canvas_items_empties_composition(self) -> None:
+        composition = CanvasItem.CanvasItemComposition()
+        canvas_items = [composition.add_canvas_item(CanvasItem.EmptyCanvasItem()) for _ in range(3)]
+        composition.remove_all_canvas_items()
+        self.assertEqual(0, composition.canvas_items_count)
+        self.assertEqual([None, None, None], [canvas_item.container for canvas_item in canvas_items])
+        composition.close()
+
+    def test_replace_canvas_item_keeps_position(self) -> None:
+        composition = CanvasItem.CanvasItemComposition()
+        first_canvas_item = composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        second_canvas_item = composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        third_canvas_item = composition.add_canvas_item(CanvasItem.EmptyCanvasItem())
+        new_canvas_item = CanvasItem.EmptyCanvasItem()
+        composition.replace_canvas_item(second_canvas_item, new_canvas_item)
+        self.assertEqual([first_canvas_item, new_canvas_item, third_canvas_item], list(composition.canvas_items))
+        self.assertIsNone(second_canvas_item.container)
+        composition.close()
 
     def test_concurrent_parent_and_child_updates_do_not_deadlock(self) -> None:
         # Regression test for an AB-BA lock-order-inversion deadlock in AbstractCanvasItem's

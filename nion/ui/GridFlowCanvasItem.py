@@ -417,7 +417,8 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
                 # every access; this handler runs once per removed item, so a copy here is O(n) per item
                 # removed (O(n*m) for m removals), which is noticeable for large filtered lists.
                 grid_flow_item_canvas_item = self.__grid_flow_item_canvas_items[index]
-                self.remove_canvas_item(grid_flow_item_canvas_item)
+                # the grid flow item canvas items are the only canvas items, so their indexes match.
+                self.remove_canvas_item(grid_flow_item_canvas_item, index=index)
                 self.__grid_flow_item_canvas_items.pop(index)
                 self.__selected_canvas_items.discard(grid_flow_item_canvas_item)
                 if not self.__is_shared_selection:

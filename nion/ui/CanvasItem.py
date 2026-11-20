@@ -2348,9 +2348,13 @@ class CanvasItemComposition(AbstractCanvasItem):
         with self.__canvas_items_lock:
             self.__canvas_items.insert(before_index, canvas_item)
 
-    def _base_remove_canvas_item(self, canvas_item: AbstractCanvasItem) -> None:
+    def _base_remove_canvas_item(self, canvas_item: AbstractCanvasItem, index: int | None = None) -> None:
+        # _remove_canvas_item checks the index, since a wrong one removes a different canvas item.
         with self.__canvas_items_lock:
-            self.__canvas_items.remove(canvas_item)
+            if index is not None:
+                del self.__canvas_items[index]
+            else:
+                self.__canvas_items.remove(canvas_item)
 
     @property
     def canvas_items_count(self) -> int:
@@ -2451,17 +2455,19 @@ class CanvasItemComposition(AbstractCanvasItem):
     def add_stretch(self) -> AbstractCanvasItem:
         return self.insert_stretch(self.canvas_items_count)
 
-    def _remove_canvas_item(self, canvas_item: AbstractCanvasItem) -> None:
+    def _remove_canvas_item(self, canvas_item: AbstractCanvasItem, index: int | None = None) -> None:
         with self.__canvas_items_lock:
             # guard against a race where another thread (e.g. ThreadedCanvasItem.on_will_repaint,
             # which is documented to be allowed to mutate the hierarchy from the background repaint
             # thread) is concurrently removing this same canvas item. atomically claim the removal
             # from the list first -- this is a fast, non-blocking operation. if the item is already
-            # gone, treat this as a no-op instead of raising (from the underlying list.remove) or
-            # double-closing the canvas item below.
-            if canvas_item not in self.__canvas_items:
-                return
-            self._base_remove_canvas_item(canvas_item)
+            # gone, treat this as a no-op instead of raising or double-closing the canvas item below.
+            if index is None or not 0 <= index < len(self.__canvas_items) or self.__canvas_items[index] is not canvas_item:
+                try:
+                    index = self.__canvas_items.index(canvas_item)
+                except ValueError:
+                    return
+            self._base_remove_canvas_item(canvas_item, index)
         # perform the teardown outside the lock. canvas_item.close() can be arbitrarily slow or even
         # block (e.g. LayerCanvasItem.close() waits for its background repaint thread to finish), and
         # _removed() is an overridable subclass hook; calling back out to code like this while still
@@ -2474,9 +2480,13 @@ class CanvasItemComposition(AbstractCanvasItem):
         # trigger layout of both this item and the container.
         self.update()
 
-    def remove_canvas_item(self, canvas_item: AbstractCanvasItem) -> None:
-        """ Remove canvas item from layout. Canvas item is closed. """
-        self._remove_canvas_item(canvas_item)
+    def remove_canvas_item(self, canvas_item: AbstractCanvasItem, *, index: int | None = None) -> None:
+        """Remove canvas item from layout. Canvas item is closed.
+
+        index is the optional index of canvas_item in canvas_items, which saves a search of a large composition. The
+        composition searches for canvas_item when index doesn't refer to it.
+        """
+        self._remove_canvas_item(canvas_item, index)
 
     def remove_all_canvas_items(self) -> None:
         """ Remove all canvas items from layout. Canvas items are closed. """
@@ -3310,12 +3320,12 @@ class SplitterCanvasItem(CanvasItemComposition):
         super()._base_insert_canvas_item(before_index, canvas_item)
         self.update()
 
-    def _base_remove_canvas_item(self, canvas_item: AbstractCanvasItem) -> None:
+    def _base_remove_canvas_item(self, canvas_item: AbstractCanvasItem, index: int | None = None) -> None:
         with self.__lock:
-            del self.__sizings[self.canvas_items.index(canvas_item)]
+            del self.__sizings[self.canvas_items.index(canvas_item) if index is None else index]
             self.__splitter_layout = self.__splitter_layout.with_sizings(self.__sizings)
             self.layout = self.__splitter_layout
-        super()._base_remove_canvas_item(canvas_item)
+        super()._base_remove_canvas_item(canvas_item, index)
         self.update()
 
     def canvas_items_at_point(self, x: int, y: int) -> typing.List[AbstractCanvasItem]:

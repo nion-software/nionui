@@ -24,6 +24,7 @@ from nion.ui import Widgets
 from nion.ui import Window
 from nion.utils import Model
 from nion.utils import Binding
+from nion.utils import Converter
 from nion.utils import Geometry
 from nion.utils import ListModel
 from nion.utils import Selection
@@ -265,6 +266,34 @@ class TestCanvasItemClass(unittest.TestCase):
 
     def tearDown(self) -> None:
         pass
+
+    def test_line_edit_bound_through_a_converter_shows_and_sets_the_value(self) -> None:
+        class Handler(Declarative.Handler):
+            def __init__(self) -> None:
+                super().__init__()
+                self.__value = 3
+                self.integer_converter = Converter.IntegerToStringConverter()
+                self.line_edit: UserInterface.LineEditWidget | None = None
+                u = Declarative.DeclarativeUI()
+                self.ui_view = u.create_line_edit(text="@binding(value, converter=integer_converter)", name="line_edit")
+
+            @property
+            def value(self) -> int:
+                return self.__value
+
+            @value.setter
+            def value(self, value: int) -> None:
+                self.__value = value
+                self.notify_property_changed("value")
+
+        with event_loop_context() as event_loop:
+            handler = Handler()
+            widget = Declarative.construct_widget(TestUI.UserInterface(), event_loop, handler)
+            with contextlib.closing(widget):
+                line_edit = typing.cast(UserInterface.LineEditWidget, handler.line_edit)
+                self.assertEqual("3", line_edit.text)
+                line_edit.editing_finished("7")
+                self.assertEqual(7, handler.value)
 
     def test_splitter_constructs_children_and_orientation(self) -> None:
         # tests that a declarative splitter description constructs a splitter widget with its children in order.

@@ -1301,10 +1301,6 @@ def connect_reference_value(bindable: typing.Any, d: UIDescription, handler: Han
             for part in parts:
                 if part.startswith("converter="):
                     converter = getattr(handler, part[len("converter="):])
-            # give the handler a chance to make object conversions. this is useful if the objects
-            # in the handler are stored in a proxy format or something similar.
-            if getattr(handler, "get_object_converter", None):
-                converter = getattr(handler, "get_object_converter")(converter)
             # configure the binding if the source and widget meet the criteria.
             if hasattr(source, "property_changed_event") and hasattr(bindable, "bind_" + binding_name_):
                 binding = None

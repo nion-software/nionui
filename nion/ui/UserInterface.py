@@ -3650,6 +3650,10 @@ class Window:
     def fill_screen(self) -> None:
         raise NotImplementedError()
 
+    def resize(self, size: Geometry.IntSize) -> None:
+        """Resize the window. The size is in the same units as the size property. Ignored if unsupported."""
+        pass
+
     @property
     def title(self) -> str:
         return self.__title

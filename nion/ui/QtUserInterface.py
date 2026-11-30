@@ -2039,6 +2039,11 @@ class QtWindow(UserInterface.Window):
         self.proxy.DocumentWindow_setPosition(self.native_document_window, 0, 0)
         self.proxy.DocumentWindow_setSize(self.native_document_window, screen_size.width, screen_size.height)
 
+    def resize(self, size: Geometry.IntSize) -> None:
+        # the size property is reported unscaled; scale here so that resize(size) round trips.
+        display_scaling = self._get_display_scaling()
+        self.proxy.DocumentWindow_setSize(self.native_document_window, int(size.width * display_scaling), int(size.height * display_scaling))
+
     def _set_title(self, value: str) -> None:
         self.proxy.DocumentWindow_setTitle(self.native_document_window, notnone(value))
 

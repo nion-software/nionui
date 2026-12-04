@@ -27,24 +27,7 @@ if typing.TYPE_CHECKING:
 _ = gettext.gettext
 
 
-class LoggingHandler(logging.StreamHandler):  # type: ignore
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.__records: typing.List[logging.LogRecord] = list()
-
-    def emit(self, record: logging.LogRecord) -> None:
-        super().emit(record)
-        if self.__records is not None:
-            self.__records.append(record)
-
-    def take_records(self) -> typing.List[logging.LogRecord]:
-        records = self.__records
-        self.__records = list()
-        return records
-
-
-logging_handler = LoggingHandler()
+logging_handler = logging.StreamHandler()
 
 
 class BaseApplication:

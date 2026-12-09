@@ -459,5 +459,16 @@ class TestUserInterfaceFormatDateTimeClass(unittest.TestCase):
         self.assertEqual("Mon 2026-11-09", ui.format_date_time(local_datetime, "EyMd"))
 
 
+class TestComboBoxWidgetClass(unittest.TestCase):
+
+    def test_combo_box_reports_its_new_items(self) -> None:
+        combo_box = TestUI.UserInterface().create_combo_box_widget(items=["Alpha", "Beta"])
+        with contextlib.closing(combo_box):
+            reported_items = list[typing.Sequence[typing.Any]]()
+            combo_box.on_items_changed = reported_items.append
+            combo_box.items = ["Gamma", "Delta"]
+            self.assertEqual([["Gamma", "Delta"]], reported_items)
+
+
 if __name__ == '__main__':
     unittest.main()

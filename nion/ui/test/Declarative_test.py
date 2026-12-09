@@ -295,6 +295,26 @@ class TestCanvasItemClass(unittest.TestCase):
                 line_edit.editing_finished("7")
                 self.assertEqual(7, handler.value)
 
+    def test_combo_box_keeps_its_item_when_its_bound_index_is_cleared(self) -> None:
+        # a combo box ignores text which doesn't match an item, so clearing its bound index doesn't change the item it shows.
+        u = Declarative.DeclarativeUI()
+
+        class Handler(Declarative.Handler):
+            def __init__(self) -> None:
+                super().__init__()
+                self.items_model = Model.PropertyModel[list[str]](["Alpha", "Beta"])
+                self.current_index_model = Model.PropertyModel[int](1)
+                self.combo_box: UserInterface.ComboBoxWidget | None = None
+                self.ui_view = u.create_combo_box(items_ref="@binding(items_model.value)", current_index="@binding(current_index_model.value)", name="combo_box")
+
+        with event_loop_context() as event_loop:
+            handler = Handler()
+            widget = Declarative.construct_widget(TestUI.UserInterface(), event_loop, handler)
+            with contextlib.closing(widget):
+                combo_box = typing.cast(UserInterface.ComboBoxWidget, handler.combo_box)
+                handler.current_index_model.value = None
+                self.assertEqual("Beta", combo_box.current_text)
+
     def test_splitter_constructs_children_and_orientation(self) -> None:
         # tests that a declarative splitter description constructs a splitter widget with its children in order.
         u = Declarative.DeclarativeUI()

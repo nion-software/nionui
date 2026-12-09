@@ -875,11 +875,14 @@ class ComboBoxWidgetBehavior(WidgetBehavior):
 
     @current_text.setter
     def current_text(self, value: str) -> None:
-        if 0 <= self.current_index < len(self.item_strings):
-            self.item_strings[self.current_index] = value
+        # select the first item with this text, as a non-editable combo box does, and ignore text which doesn't match an item.
+        if value in self.item_strings:
+            self.current_index = self.item_strings.index(value)
 
     def set_item_strings(self, item_strings: typing.Sequence[str]) -> None:
+        # select the first of the new items, as a combo box does.
         self.item_strings = list(item_strings)
+        self.current_index = 0 if self.item_strings else -1
 
 
 class PushButtonWidgetBehavior(WidgetBehavior):

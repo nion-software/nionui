@@ -606,19 +606,22 @@ class BasicComboBoxWidgetCanvasItemController(ComboBoxWidgetCanvasItemController
     @current_text.setter
     def current_text(self, value: str) -> None:
         if value:  # only update if value, matches Qt behavior
-            self.__text_button_canvas_item.text = value
-            self.__text_button_canvas_item.intrinsic_size = self.__item_text_size
-            self.__triangle.size_to_content(self.ui.get_font_metrics)
-            self.__row.size_to_content()
-            if callable(self.on_size_changed):
-                size = Geometry.IntSize(width=self.__row.sizing.preferred_width_int, height=self.__row.sizing.preferred_height_int)
-                self.on_size_changed(size)
+            self.__set_text(value)
+
+    def __set_text(self, value: str) -> None:
+        self.__text_button_canvas_item.text = value
+        self.__text_button_canvas_item.intrinsic_size = self.__item_text_size
+        self.__triangle.size_to_content(self.ui.get_font_metrics)
+        self.__row.size_to_content()
+        if callable(self.on_size_changed):
+            size = Geometry.IntSize(width=self.__row.sizing.preferred_width_int, height=self.__row.sizing.preferred_height_int)
+            self.on_size_changed(size)
 
     def set_item_strings(self, strings: typing.Sequence[str]) -> None:
-        index = self.__items.index(self.current_text) if self.current_text else 0
+        # as a combo box does, the new items select the first item, or show no text if there are none.
         self.__items = list(strings)
         self.__item_text_size = self.__compute_item_text_size()
-        self.current_text = self.__items[index] if 0 <= index < len(self.__items) else str()
+        self.__set_text(self.__items[0] if self.__items else str())
 
     def set_enabled(self, enabled: bool) -> None:
         self.__text_button_canvas_item.enabled = enabled

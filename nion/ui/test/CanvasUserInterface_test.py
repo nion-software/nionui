@@ -64,6 +64,21 @@ class TestComboBoxCanvasSizing(unittest.TestCase):
         self.assertGreater(wide_width, narrow_width)
 
 
+class TestComboBoxCanvasItems(unittest.TestCase):
+
+    def setUp(self) -> None:
+        self.ui = CanvasUserInterface.CanvasUserInterface(TestUI.UserInterface())
+
+    def test_combo_box_shows_no_item_after_its_items_are_emptied(self) -> None:
+        combo_box = self.ui.create_combo_box_widget(items=["Red", "Green", "Blue"])
+        with contextlib.closing(combo_box):
+            combo_box.current_index = 2
+            combo_box.items = list()
+            self.assertEqual(str(), combo_box.current_text)
+            combo_box.items = ["Cyan", "Magenta"]
+            self.assertEqual("Cyan", combo_box.current_text)
+
+
 class TestLabelCanvasAlignment(unittest.TestCase):
 
     def setUp(self) -> None:

@@ -1492,7 +1492,7 @@ class ComboBoxWidget(Widget):
                 item_strings.append(item_string)
             self._behavior.set_item_strings(item_strings)
             if callable(self.on_items_changed):
-                self.on_items_changed(self.__items)
+                self.on_items_changed(self.items)
             self.current_index = current_index
 
         def set_current_index(value: typing.Optional[int]) -> None:

@@ -466,6 +466,11 @@ class BindablePropertyHelper(typing.Generic[T]):
                 self.__binding.update_source(validated_value)
 
     @property
+    def is_bound(self) -> bool:
+        """Return whether a binding gives the value."""
+        return self.__binding is not None
+
+    @property
     def binding_value(self) -> T:
         return typing.cast(T, self.__binding.get_target_value()) if self.__binding else self.__value
 
@@ -1472,8 +1477,12 @@ class ComboBoxWidget(Widget):
         self.on_current_index_changed : typing.Optional[typing.Callable[[typing.Optional[int]], None]] = None
         self.item_getter = item_getter
         self.__items_binding: typing.Optional[Binding.Binding] = None
+        self.__is_selecting_bound_item = False
 
         def handle_current_text_changed(text: str) -> None:
+            # selecting the item at the bound index after new items doesn't write the index back or report the change.
+            if self.__is_selecting_bound_item:
+                return
             self.__current_index_binding_helper.value_changed(self.current_index)
             if callable(self.on_current_text_changed):
                 self.on_current_text_changed(text)
@@ -1485,6 +1494,7 @@ class ComboBoxWidget(Widget):
         self._behavior.on_current_text_changed = wrap_callback(self, handle_current_text_changed)
 
         def set_items(items: typing.Sequence[typing.Any]) -> None:
+            # the index of the current item in the new items, or None if they don't hold it.
             current_index = self.current_index
             item_strings = list()
             for item in items:
@@ -1493,7 +1503,25 @@ class ComboBoxWidget(Widget):
             self._behavior.set_item_strings(item_strings)
             if callable(self.on_items_changed):
                 self.on_items_changed(self.items)
-            self.current_index = current_index
+            current_index_binding_helper = self.__current_index_binding_helper
+            previous_index = current_index_binding_helper.value
+            if current_index_binding_helper.is_bound:
+                # the bound model holds the current index, so the new items show the item at the model's index, or the first
+                # item if the index is out of range for them, and the combo box doesn't write the index back to the model.
+                self.__is_selecting_bound_item = True
+                try:
+                    current_index_binding_helper.set_value(current_index_binding_helper.binding_value)
+                    bound_index = current_index_binding_helper.value
+                    if bound_index is None or bound_index == previous_index:
+                        set_current_index(bound_index if bound_index is not None else (0 if self.items else None))
+                finally:
+                    self.__is_selecting_bound_item = False
+            else:
+                # replacing the item strings may select another item, so the current item is selected again even if its
+                # index stays the same.
+                current_index_binding_helper.value = current_index
+                if current_index_binding_helper.value == previous_index:
+                    set_current_index(current_index)
 
         def set_current_index(value: typing.Optional[int]) -> None:
             self.current_item = self.items[value] if value is not None else None

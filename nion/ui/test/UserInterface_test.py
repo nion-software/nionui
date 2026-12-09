@@ -458,7 +458,6 @@ class TestUserInterfaceFormatDateTimeClass(unittest.TestCase):
         self.assertEqual("2026-11 14:05", ui.format_date_time(local_datetime, "yMMjm"))
         self.assertEqual("Mon 2026-11-09", ui.format_date_time(local_datetime, "EyMd"))
 
-
 class TestComboBoxWidgetClass(unittest.TestCase):
 
     def test_combo_box_reports_its_new_items(self) -> None:
@@ -468,6 +467,14 @@ class TestComboBoxWidgetClass(unittest.TestCase):
             combo_box.on_items_changed = reported_items.append
             combo_box.items = ["Gamma", "Delta"]
             self.assertEqual([["Gamma", "Delta"]], reported_items)
+
+    def test_combo_box_keeps_its_current_item_when_its_items_are_replaced(self) -> None:
+        # a combo box without a bound index keeps its current item if the new items hold it, also at the same index.
+        combo_box = TestUI.UserInterface().create_combo_box_widget(items=["Alpha", "Beta", "Gamma"])
+        with contextlib.closing(combo_box):
+            combo_box.current_index = 2
+            combo_box.items = ["Zeta", "Beta", "Gamma"]
+            self.assertEqual("Gamma", combo_box.current_text)
 
 
 if __name__ == '__main__':

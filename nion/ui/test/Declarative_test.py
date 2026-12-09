@@ -315,6 +315,52 @@ class TestCanvasItemClass(unittest.TestCase):
                 handler.current_index_model.value = None
                 self.assertEqual("Beta", combo_box.current_text)
 
+    def test_combo_box_keeps_its_bound_index_when_its_items_are_replaced(self) -> None:
+        # the model holds the index, so new items show the item at the model's index, or the first item if the index is out
+        # of range for them, and don't change the index.
+        u = Declarative.DeclarativeUI()
+
+        class Handler(Declarative.Handler):
+            def __init__(self, items: list[str], current_index: int) -> None:
+                super().__init__()
+                self.items_model = Model.PropertyModel[list[str]](items)
+                self.current_index_model = Model.PropertyModel[int](current_index)
+                self.combo_box: UserInterface.ComboBoxWidget | None = None
+                self.ui_view = u.create_combo_box(items_ref="@binding(items_model.value)", current_index="@binding(current_index_model.value)", name="combo_box")
+
+        for items, current_index, new_items, expected_text in ((["Alpha", "Beta"], 1, ["Gamma", "Delta"], "Delta"), (["Alpha", "Beta", "Gamma"], 2, ["Delta", "Epsilon"], "Delta")):
+            with self.subTest(current_index=current_index, new_items=new_items):
+                with event_loop_context() as event_loop:
+                    handler = Handler(items, current_index)
+                    widget = Declarative.construct_widget(TestUI.UserInterface(), event_loop, handler)
+                    with contextlib.closing(widget):
+                        combo_box = typing.cast(UserInterface.ComboBoxWidget, handler.combo_box)
+                        handler.items_model.value = new_items
+                        self.assertEqual(current_index, handler.current_index_model.value)
+                        self.assertEqual(expected_text, combo_box.current_text)
+
+    def test_combo_box_shows_its_bound_index_set_before_its_items(self) -> None:
+        # a model may set its index before the items which it indexes.
+        u = Declarative.DeclarativeUI()
+
+        class Handler(Declarative.Handler):
+            def __init__(self) -> None:
+                super().__init__()
+                self.items_model = Model.PropertyModel[list[str]](["Alpha"])
+                self.current_index_model = Model.PropertyModel[int](0)
+                self.combo_box: UserInterface.ComboBoxWidget | None = None
+                self.ui_view = u.create_combo_box(items_ref="@binding(items_model.value)", current_index="@binding(current_index_model.value)", name="combo_box")
+
+        with event_loop_context() as event_loop:
+            handler = Handler()
+            widget = Declarative.construct_widget(TestUI.UserInterface(), event_loop, handler)
+            with contextlib.closing(widget):
+                combo_box = typing.cast(UserInterface.ComboBoxWidget, handler.combo_box)
+                handler.current_index_model.value = 2
+                handler.items_model.value = ["Alpha", "Beta", "Gamma"]
+                self.assertEqual(2, handler.current_index_model.value)
+                self.assertEqual("Gamma", combo_box.current_text)
+
     def test_splitter_constructs_children_and_orientation(self) -> None:
         # tests that a declarative splitter description constructs a splitter widget with its children in order.
         u = Declarative.DeclarativeUI()

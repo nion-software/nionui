@@ -1682,6 +1682,37 @@ class TestCanvasItemClass(unittest.TestCase):
             canvas_item.refresh_layout_immediate()
             self.assertEqual(150, canvas_item1.canvas_rect.width if canvas_item1.canvas_rect else None)
 
+    def test_nested_splitter_does_not_overlap_its_neighbor(self) -> None:
+        for orientation in ("horizontal", "vertical"):
+            with self.subTest(orientation=orientation):
+                is_vertical = orientation == "vertical"
+                ui = TestUI.UserInterface()
+                canvas_widget = ui.create_canvas_widget()
+                with contextlib.closing(canvas_widget):
+                    canvas_item = canvas_widget.canvas_item
+                    splitter = CanvasItem.SplitterCanvasItem(orientation)
+                    splitter.collapsible = False
+                    nested_splitter = CanvasItem.SplitterCanvasItem(orientation)
+                    canvas_item1 = _TestCanvasItem()
+                    canvas_item1.update_sizing(canvas_item1.sizing.with_minimum_height(150) if is_vertical else canvas_item1.sizing.with_minimum_width(150))
+                    canvas_item2 = _TestCanvasItem()
+                    canvas_item2.update_sizing(canvas_item2.sizing.with_minimum_height(150) if is_vertical else canvas_item2.sizing.with_minimum_width(150))
+                    canvas_item3 = _TestCanvasItem()
+                    nested_splitter.add_canvas_item(canvas_item1)
+                    nested_splitter.add_canvas_item(canvas_item2)
+                    splitter.add_canvas_item(nested_splitter)
+                    splitter.add_canvas_item(canvas_item3)
+                    canvas_item.add_canvas_item(splitter)
+                    canvas_item.update_layout(Geometry.IntPoint(x=0, y=0), Geometry.IntSize(width=640, height=480))
+                    self.simulate_drag(canvas_widget, Geometry.IntPoint(x=320, y=240), Geometry.IntPoint(x=320, y=0) if is_vertical else Geometry.IntPoint(x=0, y=240))
+                    canvas_item.refresh_layout_immediate()
+                    # the nested splitter starts at the origin, so its children's rects are in the same coordinates as canvas_item3's.
+                    assert canvas_item2.canvas_rect and canvas_item3.canvas_rect
+                    if is_vertical:
+                        self.assertLessEqual(canvas_item2.canvas_rect.bottom, canvas_item3.canvas_rect.top)
+                    else:
+                        self.assertLessEqual(canvas_item2.canvas_rect.right, canvas_item3.canvas_rect.left)
+
     def test_resizing_splitter_keeps_relative_sizes(self) -> None:
         # setup canvas
         canvas_item = CanvasItem.CanvasItemComposition()

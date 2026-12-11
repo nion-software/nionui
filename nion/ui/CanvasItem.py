@@ -3133,6 +3133,26 @@ COLLAPSE_THRESHOLD = 40
 DEFAULT_MINIMUM = 0.1
 
 
+def _is_splitter_fraction(minimum: SizingSpecifierType) -> typing.TypeGuard[float]:
+    """Return whether a splitter child's minimum is a fraction of the splitter size.
+
+    A float of 1.0 or less is a fraction, matching Sizing.get_width_constraint and Sizing.get_height_constraint. Any
+    other number is a size in pixels.
+    """
+    return isinstance(minimum, float) and minimum <= 1.0
+
+
+@dataclasses.dataclass(frozen=True)
+class _LayoutSizingRecord:
+    """The visibility and layout sizing of a canvas item, read once so that a layout can consult them repeatedly.
+
+    is_visible: whether the canvas item is visible.
+    layout_sizing: the layout sizing of the canvas item.
+    """
+    is_visible: bool
+    layout_sizing: Sizing
+
+
 def constrain_splitter_sizings(orientation: str, sizings: typing.Sequence[Sizing],
                                layout_items: typing.Sequence[LayoutSizingItem]) -> typing.Sequence[Sizing]:
     """Apply each child's own minimum size to the splitter sizings.
@@ -3193,6 +3213,31 @@ class SplitterLayout(CanvasItemLayout):
                     canvas_item_size = Geometry.IntSize(height=canvas_size.height, width=size)
                     canvas_item.update_layout(canvas_item_origin, canvas_item_size)
                     assert canvas_item._has_layout
+
+    def get_sizing(self, canvas_items: typing.Sequence[LayoutSizingItem]) -> Sizing:
+        """Return the sizing of the splitter, whose minimum along its axis is the sum of its children's minimums.
+
+        Only the minimums which the layout enforces count, and a minimum which is a fraction of the splitter size does
+        not add to the total. A splitter whose children have no such minimum takes the largest minimum of its children.
+        """
+        # each child's layout sizing is read once, since reading it recurses through any splitter nested in the child.
+        layout_sizing_items = [_LayoutSizingRecord(canvas_item.is_visible, canvas_item.layout_sizing) for canvas_item in canvas_items]
+        sizing_data = self._get_overlap_sizing(layout_sizing_items).sizing_data
+        # the sizings match the children only once both have been updated, which is not the case during an insert or a removal.
+        if len(layout_sizing_items) == len(self.__sizings):
+            is_vertical = self.__orientation == "vertical"
+            # an integer total stays an integer, so that a total of 1 is read as pixels.
+            minimum_total: int | float = 0
+            for sizing in constrain_splitter_sizings(self.__orientation, self.__sizings, layout_sizing_items):
+                minimum = sizing.minimum_height if is_vertical else sizing.minimum_width
+                if isinstance(minimum, (int, float)) and not _is_splitter_fraction(minimum):
+                    minimum_total += minimum
+            if minimum_total > 0:
+                if is_vertical:
+                    sizing_data.minimum_height = minimum_total
+                else:
+                    sizing_data.minimum_width = minimum_total
+        return Sizing(self._adjust_sizing(sizing_data, 0, 0))
 
 
 class SplitterCanvasItemComposer(CanvasItemCompositionComposer):
@@ -3406,8 +3451,7 @@ class SplitterCanvasItem(CanvasItemComposition):
         minimum = layout_sizing.minimum_height if is_vertical else layout_sizing.minimum_width
         if minimum is None or isinstance(minimum, SizingEnum):
             minimum = DEFAULT_MINIMUM
-        # a float of 1.0 or less is a fraction of the splitter size, matching Sizing.get_width_constraint.
-        if isinstance(minimum, float) and minimum <= 1.0:
+        if _is_splitter_fraction(minimum):
             return int(content_size * minimum)
         return int(minimum)
 

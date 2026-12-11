@@ -3183,8 +3183,8 @@ def constrain_splitter_sizings(orientation: str, sizings: typing.Sequence[Sizing
     """Apply each child's own minimum size to the splitter sizings.
 
     The splitter tracks preferred sizes for its children but takes the minimum from each child, so that a child is
-    never laid out smaller than its content needs. A child that has been collapsed keeps a minimum of zero so that
-    it stays collapsed until it is dragged back open.
+    laid out no smaller than its content needs while the minimums fit. A child that has been collapsed keeps a minimum
+    of zero so that it stays collapsed until it is dragged back open.
     """
     constrained: typing.List[Sizing] = list()
     for sizing, layout_item in zip(sizings, layout_items):
@@ -3202,6 +3202,33 @@ def constrain_splitter_sizings(orientation: str, sizings: typing.Sequence[Sizing
         else:
             constrained.append(sizing.with_minimum_width(minimum))
     return constrained
+
+
+def shrink_splitter_minimums(orientation: str, sizings: typing.Sequence[Sizing], canvas_size: Geometry.IntSize) -> typing.Sequence[Sizing]:
+    """Return the sizings with their minimums scaled down in proportion when together they exceed the splitter size.
+
+    A minimum which is a fraction of the splitter size counts as that share of it. The scaled minimums are integers,
+    so that each of them is read as pixels. Sizings whose minimums fit are returned as they are.
+    """
+    is_vertical = orientation == "vertical"
+    content_size = canvas_size.height if is_vertical else canvas_size.width
+    minimum_sizes = list[float]()
+    for sizing in sizings:
+        minimum = sizing.minimum_height if is_vertical else sizing.minimum_width
+        if _is_splitter_fraction(minimum):
+            minimum_sizes.append(content_size * minimum)
+        elif isinstance(minimum, (int, float)):
+            minimum_sizes.append(minimum)
+        else:
+            minimum_sizes.append(0)
+    minimum_total = sum(minimum_sizes)
+    if minimum_total <= content_size:
+        return sizings
+    shrunk: typing.List[Sizing] = list()
+    for sizing, minimum_size in zip(sizings, minimum_sizes):
+        minimum_pixels = int(minimum_size * content_size / minimum_total)
+        shrunk.append(sizing.with_minimum_height(minimum_pixels) if is_vertical else sizing.with_minimum_width(minimum_pixels))
+    return shrunk
 
 
 class SplitterLayout(CanvasItemLayout):
@@ -3225,6 +3252,7 @@ class SplitterLayout(CanvasItemLayout):
         assert len(canvas_items) == len(sizings)
         if canvas_size:
             sizings = constrain_splitter_sizings(self.__orientation, sizings, canvas_items)
+            sizings = shrink_splitter_minimums(self.__orientation, sizings, canvas_size)
             layout = SplitterCanvasItem.calculate_layout(self.__orientation, canvas_size, sizings)
             if self.__orientation == "vertical":
                 for canvas_item, (origin, size) in zip(canvas_items, zip(layout.origins, layout.sizes)):
@@ -3322,7 +3350,8 @@ class SplitterCanvasItem(CanvasItemComposition):
     stacks the children with dividers that move up and down. The default is "vertical".
 
     A divider is limited by the minimum size of the children on either side of it. If collapsible is True, dragging
-    a divider well past that limit collapses the child on that side to nothing.
+    a divider well past that limit collapses the child on that side to nothing. A splitter which is smaller than the
+    minimum sizes of its children together shrinks each child in proportion to its minimum.
     """
 
     def __init__(self, orientation: typing.Optional[str] = None) -> None:
@@ -3531,6 +3560,13 @@ class SplitterCanvasItem(CanvasItemComposition):
             # capture the minimums now: the drag replaces the stored sizings, so they cannot be read from there later.
             self.__tracking_minimum = self.__minimum_size(index - 1)
             self.__tracking_minimum_next = self.__minimum_size(index)
+            # the layout shrinks minimums which do not fit, so the divider is limited by the shrunk minimums; with the
+            # full ones, the limits on either side would meet and a drag would give one child all of the space.
+            minimum_total = self.__tracking_minimum + self.__tracking_minimum_next
+            pair_size = self.__tracking_start_preferred + self.__tracking_start_preferred_next
+            if minimum_total > pair_size:
+                self.__tracking_minimum = self.__tracking_minimum * pair_size // minimum_total
+                self.__tracking_minimum_next = self.__tracking_minimum_next * pair_size // minimum_total
             if callable(self.on_splits_will_change):
                 self.on_splits_will_change()
             # fix the size of all children except for the two in question

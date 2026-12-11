@@ -1753,6 +1753,58 @@ class TestCanvasItemClass(unittest.TestCase):
             wait_for_section_at_layer()
             self.assertEqual([layer_rect()], list(section_rects.values()))
 
+    def test_squeezed_splitter_shrinks_children_in_proportion(self) -> None:
+        for orientation in ("horizontal", "vertical"):
+            with self.subTest(orientation=orientation):
+                is_vertical = orientation == "vertical"
+                ui = TestUI.UserInterface()
+                canvas_widget = ui.create_canvas_widget()
+                with contextlib.closing(canvas_widget):
+                    canvas_item = canvas_widget.canvas_item
+                    splitter = CanvasItem.SplitterCanvasItem(orientation)
+                    nested_splitter = CanvasItem.SplitterCanvasItem(orientation)
+                    canvas_item1 = _TestCanvasItem()
+                    canvas_item1.update_sizing(canvas_item1.sizing.with_minimum_height(100) if is_vertical else canvas_item1.sizing.with_minimum_width(100))
+                    canvas_item2 = _TestCanvasItem()
+                    canvas_item2.update_sizing(canvas_item2.sizing.with_minimum_height(100) if is_vertical else canvas_item2.sizing.with_minimum_width(100))
+                    canvas_item3 = _TestCanvasItem()
+                    nested_splitter.add_canvas_item(canvas_item1)
+                    nested_splitter.add_canvas_item(canvas_item2)
+                    splitter.add_canvas_item(nested_splitter)
+                    splitter.add_canvas_item(canvas_item3)
+                    canvas_item.add_canvas_item(splitter)
+                    canvas_item.update_layout(Geometry.IntPoint(x=0, y=0), Geometry.IntSize(width=640, height=640))
+                    # the nested children need 200 and the third child a tenth of 150, more than the 150 available.
+                    canvas_item.update_layout(Geometry.IntPoint(x=0, y=0), Geometry.IntSize(width=480, height=150) if is_vertical else Geometry.IntSize(width=150, height=480))
+                    expected_spans = [(0, 69), (69, 70), (139, 11)]
+                    for canvas_item_n, (start, length) in zip((canvas_item1, canvas_item2, canvas_item3), expected_spans):
+                        expected_rect = Geometry.IntRect.from_tlhw(start, 0, length, 480) if is_vertical else Geometry.IntRect.from_tlhw(0, start, 480, length)
+                        self.assertEqual(expected_rect, canvas_item_n.canvas_rect)
+
+    def test_dragging_squeezed_splitter_keeps_both_children(self) -> None:
+        ui = TestUI.UserInterface()
+        canvas_widget = ui.create_canvas_widget()
+        with contextlib.closing(canvas_widget):
+            canvas_item = canvas_widget.canvas_item
+            splitter = CanvasItem.SplitterCanvasItem("horizontal")
+            splitter.collapsible = False
+            nested_splitter = CanvasItem.SplitterCanvasItem("horizontal")
+            canvas_item1 = _TestCanvasItem()
+            canvas_item1.update_sizing(canvas_item1.sizing.with_minimum_width(100))
+            canvas_item2 = _TestCanvasItem()
+            canvas_item2.update_sizing(canvas_item2.sizing.with_minimum_width(100))
+            canvas_item3 = _TestCanvasItem()
+            nested_splitter.add_canvas_item(canvas_item1)
+            nested_splitter.add_canvas_item(canvas_item2)
+            splitter.add_canvas_item(nested_splitter)
+            splitter.add_canvas_item(canvas_item3)
+            canvas_item.add_canvas_item(splitter)
+            canvas_item.update_layout(Geometry.IntPoint(x=0, y=0), Geometry.IntSize(width=640, height=480))
+            canvas_item.update_layout(Geometry.IntPoint(x=0, y=0), Geometry.IntSize(width=150, height=480))
+            self.simulate_drag(canvas_widget, Geometry.IntPoint(x=139, y=240), Geometry.IntPoint(x=144, y=240))
+            canvas_item.refresh_layout_immediate()
+            self.assertEqual(Geometry.IntRect.from_tlhw(0, 140, 480, 10), canvas_item3.canvas_rect)
+
     def test_resizing_splitter_keeps_relative_sizes(self) -> None:
         # setup canvas
         canvas_item = CanvasItem.CanvasItemComposition()

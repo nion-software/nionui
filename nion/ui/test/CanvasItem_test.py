@@ -2272,6 +2272,39 @@ class TestCanvasItemClass(unittest.TestCase):
                 time.sleep(0.01)
             self.assertEqual(2, test_canvas_item._repaint_count)
 
+    def test_layer_repaint_keeps_newer_layout_from_container(self) -> None:
+        CanvasItem._threaded_rendering_enabled = True
+        container = CanvasItem.CanvasItemComposition()
+        with contextlib.closing(container):
+            layer = CanvasItem.LayerCanvasItem()
+            layer.add_canvas_item(_TestCanvasItem())
+            container.add_canvas_item(layer)
+            container.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=640, height=480))
+            bounds_read = threading.Event()
+            resume = threading.Event()
+            follow_up_bounds_read = threading.Event()
+            follow_up_sizes: typing.List[typing.Optional[Geometry.IntSize]] = list()
+
+            def handle_repaint_bounds_read() -> None:
+                bounds_read.set()
+                resume.wait(5.0)
+
+            def handle_follow_up_repaint_bounds_read() -> None:
+                follow_up_sizes.append(layer.canvas_size)
+                follow_up_bounds_read.set()
+
+            # pause a repaint after it reads the layer's bounds, and lay the layer out at a new size meanwhile.
+            layer._on_repaint_bounds_read = handle_repaint_bounds_read
+            layer.update()
+            self.assertTrue(bounds_read.wait(5.0))
+            layer._on_repaint_bounds_read = handle_follow_up_repaint_bounds_read
+            container.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=320, height=240))
+            resume.set()
+            # the new layout queues another repaint, which runs once the paused repaint finishes.
+            self.assertTrue(follow_up_bounds_read.wait(5.0))
+            layer._on_repaint_bounds_read = None
+            self.assertEqual(Geometry.IntSize(width=320, height=240), follow_up_sizes[0])
+
     def test_parent_canvas_item_triggers_only_one_layout_for_each_descendent(self) -> None:
         CanvasItem._threaded_rendering_enabled = True
         outer_layer = CanvasItem.LayerCanvasItem()

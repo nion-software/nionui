@@ -2705,6 +2705,14 @@ class LayerCanvasItem(CanvasItemComposition):
         self.__repaint_one_future: typing.Optional[concurrent.futures.Future[typing.Any]] = None
         self.__canvas_widget_section_ref: typing.Optional[CanvasWidgetSection] = None
 
+        # called on the repaint thread after the repaint reads the layer's bounds and before it lays out with them. it
+        # is a direct callback because its one client is a test, which pauses the repaint at that point.
+        self._on_repaint_bounds_read: typing.Optional[typing.Callable[[], None]] = None
+
+        # the id of the thread which runs the layer's own repaint, or None between repaints. only that thread writes
+        # it, and other threads only compare it with their own id, so it needs no lock.
+        self.__repaint_thread_id: int | None = None
+
     def close(self) -> None:
         self._stop_render_behavior()
         if self.__canvas_widget_section_ref:
@@ -2771,10 +2779,19 @@ class LayerCanvasItem(CanvasItemComposition):
     def _layout_changed(self) -> None:
         self._updated()
 
+    def _update_layout_from_composer(self, canvas_bounds: Geometry.IntRect) -> None:
+        # the container lays out the layer, so the layer ignores a layout which its own repaint writes. that repaint
+        # lays out the children within the bounds it read when it started, and writing those bounds back to the layer
+        # would undo a newer layout from the container.
+        if self.__repaint_thread_id != threading.get_ident():
+            super()._update_layout_from_composer(canvas_bounds)
+
     def _repaint_layer_inner(self, drawing_context: DrawingContext.DrawingContext) -> None:
         assert self.canvas_size is not None
         composer = self._get_composer_inner(self._get_composer_cache())
         canvas_rect = self.canvas_rect
+        if callable(self._on_repaint_bounds_read):
+            self._on_repaint_bounds_read()
         if composer and canvas_rect:
             composer.repaint(drawing_context, canvas_rect, canvas_rect)
 
@@ -2821,7 +2838,12 @@ class LayerCanvasItem(CanvasItemComposition):
                             # if direct drawing is used, configure the drawing context to draw directly to the canvas
                             # widget section at the location 0,0.
                             drawing_context.translate(-canvas_rect.left, -canvas_rect.top)
-                        self._repaint_layer_inner(drawing_context)
+                        # record the repaint thread, which the layer checks before it accepts a layout.
+                        self.__repaint_thread_id = threading.get_ident()
+                        try:
+                            self._repaint_layer_inner(drawing_context)
+                        finally:
+                            self.__repaint_thread_id = None
                         if not self.__cancel:
                             if is_root_opaque and canvas_widget and canvas_rect:
                                 # if direct drawing is used, draw the drawing context to the canvas widget section.

@@ -2627,6 +2627,18 @@ class CanvasItemComposition(AbstractCanvasItem):
         """Returns list of canvas items under x, y, ordered from back to front."""
         return self._canvas_items_at_point(self.visible_canvas_items, x, y)
 
+    def _update_layout_from_composer(self, canvas_bounds: Geometry.IntRect) -> None:
+        old_canvas_origin = self.canvas_origin
+        super()._update_layout_from_composer(canvas_bounds)
+        if not self.is_root_opaque and old_canvas_origin is not None and old_canvas_origin != self.canvas_origin:
+            # a root opaque layer draws into its own canvas widget section at its position in the base container, so it
+            # must draw the section again when an ancestor moves it, even when its own layout within its container is
+            # unchanged.
+            for canvas_item in self.canvas_items:
+                for root_opaque_canvas_item in canvas_item.get_root_opaque_canvas_items():
+                    if isinstance(root_opaque_canvas_item, LayerCanvasItem):
+                        root_opaque_canvas_item._ancestor_moved()
+
     def get_root_opaque_canvas_items(self) -> typing.List[AbstractCanvasItem]:
         if self.is_root_opaque:
             return [self]
@@ -2713,6 +2725,10 @@ class LayerCanvasItem(CanvasItemComposition):
         # it, and other threads only compare it with their own id, so it needs no lock.
         self.__repaint_thread_id: int | None = None
 
+        # the size at which the layer last drew its canvas widget section, or None before it draws one. the repaint
+        # thread writes it, and other threads only read it, so it needs no lock.
+        self.__section_size: Geometry.IntSize | None = None
+
     def close(self) -> None:
         self._stop_render_behavior()
         if self.__canvas_widget_section_ref:
@@ -2785,6 +2801,14 @@ class LayerCanvasItem(CanvasItemComposition):
         # would undo a newer layout from the container.
         if self.__repaint_thread_id != threading.get_ident():
             super()._update_layout_from_composer(canvas_bounds)
+
+    def _ancestor_moved(self) -> None:
+        """Repaint the layer after an ancestor moves it, if it has drawn a canvas widget section of the same size.
+
+        A layer whose size changed too has already requested a repaint for its new layout, so it is skipped.
+        """
+        if self.__section_size is not None and self.__section_size == self.canvas_size:
+            self.update()
 
     def _repaint_layer_inner(self, drawing_context: DrawingContext.DrawingContext) -> None:
         assert self.canvas_size is not None
@@ -2862,6 +2886,7 @@ class LayerCanvasItem(CanvasItemComposition):
                                     canvas_origin = self.__map_origin_to_base_container()
                                 canvas_rect = Geometry.IntRect(origin=canvas_origin, size=canvas_rect.size)
                                 self.__canvas_widget_section_ref.draw(drawing_context, canvas_rect)
+                                self.__section_size = canvas_rect.size
                             else:
                                 # if this is a normal layer that is not top level opaque, then the drawing context
                                 # is saved and the container is asked to update after which it will return a composer

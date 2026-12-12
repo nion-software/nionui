@@ -974,6 +974,10 @@ class CanvasWidgetBehavior(WidgetBehavior):
         self.on_pan_gesture: typing.Optional[typing.Callable[[int, int], bool]] = None
         self.__focusable = False
 
+        # the rect at which each section was last drawn, for tests. layer threads draw the sections. each draw replaces
+        # one entry of the dict, and a dict update is atomic, so it needs no lock.
+        self.section_rects: dict[int, Geometry.IntRect] = dict()
+
     def close(self) -> None:
         self.on_mouse_entered = None
         self.on_mouse_exited = None
@@ -1015,10 +1019,10 @@ class CanvasWidgetBehavior(WidgetBehavior):
         pass
 
     def draw_section(self, section_id: int, drawing_context: DrawingContext.DrawingContext, canvas_rect: Geometry.IntRect) -> None:
-        pass
+        self.section_rects[section_id] = canvas_rect
 
     def remove_section(self, section_id: int) -> None:
-        pass
+        self.section_rects.pop(section_id, None)
 
     def set_cursor_shape(self, cursor_shape: typing.Optional[str]) -> None:
         cursor_shape = cursor_shape or "arrow"

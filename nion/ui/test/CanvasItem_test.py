@@ -1713,6 +1713,46 @@ class TestCanvasItemClass(unittest.TestCase):
                     else:
                         self.assertLessEqual(canvas_item2.canvas_rect.right, canvas_item3.canvas_rect.left)
 
+    def test_root_opaque_item_is_drawn_where_it_moves(self) -> None:
+        ui = TestUI.UserInterface()
+        # the root opaque layer draws its own section only when it renders on a thread.
+        CanvasItem._threaded_rendering_enabled = True
+        canvas_widget = ui.create_canvas_widget()
+        section_rects = typing.cast(TestUI.CanvasWidgetBehavior, canvas_widget._behavior).section_rects
+        with contextlib.closing(canvas_widget):
+            canvas_item = canvas_widget.canvas_item
+            splitter = CanvasItem.SplitterCanvasItem("vertical")
+            splitter.collapsible = False
+            nested_splitter = CanvasItem.SplitterCanvasItem("vertical")
+            row = CanvasItem.CanvasItemComposition()
+            row.update_sizing(row.sizing.with_minimum_height(50))
+            layer = CanvasItem.LayerCanvasItem()
+            layer.is_root_opaque = True
+            row.add_canvas_item(layer)
+            nested_splitter.add_canvas_item(_TestCanvasItem())
+            nested_splitter.add_canvas_item(row)
+            splitter.add_canvas_item(nested_splitter)
+            splitter.add_canvas_item(_TestCanvasItem())
+            canvas_item.add_canvas_item(splitter)
+            canvas_item.update_layout(Geometry.IntPoint(x=0, y=0), Geometry.IntSize(width=640, height=480))
+            # the row is held at its minimum height, so dragging the outer divider up moves it up without resizing it.
+            nested_splitter.splits = [0.9, 0.1]
+            canvas_item.refresh_layout_immediate()
+
+            def layer_rect() -> Geometry.IntRect:
+                return Geometry.IntRect(origin=layer.map_to_base_container(Geometry.IntPoint()), size=layer.canvas_size or Geometry.IntSize())
+
+            def wait_for_section_at_layer() -> None:
+                deadline = time.perf_counter() + 5.0
+                while list(section_rects.values()) != [layer_rect()] and time.perf_counter() < deadline:
+                    time.sleep(0.01)
+
+            wait_for_section_at_layer()
+            self.simulate_drag(canvas_widget, Geometry.IntPoint(x=320, y=240), Geometry.IntPoint(x=320, y=180))
+            canvas_item.refresh_layout_immediate()
+            wait_for_section_at_layer()
+            self.assertEqual([layer_rect()], list(section_rects.values()))
+
     def test_resizing_splitter_keeps_relative_sizes(self) -> None:
         # setup canvas
         canvas_item = CanvasItem.CanvasItemComposition()

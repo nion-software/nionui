@@ -295,7 +295,9 @@ class BaseApplication:
             event_loop.run_forever()
 
     def _close_dialogs(self) -> None:
-        for weak_dialog in self.__dialogs:
+        # closing a dialog removes it from __dialogs, so iterate over a copy. a dialog which refuses to close stays in the
+        # list, so that its later close still finds it.
+        for weak_dialog in list(self.__dialogs):
             dialog = typing.cast(Window.Window | None, weak_dialog())
             if dialog:
                 try:

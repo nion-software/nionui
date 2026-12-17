@@ -216,8 +216,12 @@ class CompositeWidgetBehavior(UserInterface.WidgetBehavior):
 
 def apply_sizing_properties(canvas_item: CanvasItem.AbstractCanvasItem, properties: typing.Mapping[str, typing.Any]) -> None:
     canvas_item_sizing = canvas_item.layout_sizing
-    preferred_width = canvas_item_sizing.preferred_width or 0
-    preferred_height = canvas_item_sizing.preferred_height or 0
+    preferred_width = canvas_item_sizing.preferred_width
+    if not isinstance(preferred_width, (int, float)):
+        preferred_width = 0
+    preferred_height = canvas_item_sizing.preferred_height
+    if not isinstance(preferred_height, (int, float)):
+        preferred_height = 0
     if "width" in properties:
         canvas_item.update_sizing(canvas_item_sizing.with_fixed_width(properties["width"]))
         canvas_item_sizing = canvas_item.layout_sizing

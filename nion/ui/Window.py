@@ -347,6 +347,42 @@ def get_action_for_key(action_contexts: typing.Sequence[str], key: UserInterface
     return None
 
 
+class OpenDialogList:
+    """The dialogs which are open on a window or an application.
+
+    A dialog stays in the list from its registration until it closes. The list holds each dialog weakly.
+    """
+
+    def __init__(self) -> None:
+        # each dialog maps to the listener for its close, in the order of registration.
+        self.__close_listeners: dict[weakref.ReferenceType[Window], Event.EventListener] = dict()
+
+    @property
+    def dialogs(self) -> typing.Sequence[Window]:
+        """Return the open dialogs in the order of their registration."""
+        return [dialog for dialog in (weak_dialog() for weak_dialog in self.__close_listeners) if dialog is not None]
+
+    def register(self, dialog: Window) -> None:
+        """Add the dialog to the list."""
+        self.__close_listeners[weakref.ref(dialog)] = dialog.window_close_event.listen(self.__handle_dialog_close)
+
+    def __handle_dialog_close(self, dialog: Window) -> None:
+        self.__close_listeners.pop(weakref.ref(dialog), None)
+
+    def is_dialog_type_open(self, dialog_class: typing.Type[Window]) -> bool:
+        """Return whether an open dialog is an instance of the dialog class."""
+        return any(isinstance(dialog, dialog_class) for dialog in self.dialogs)
+
+    def close_all(self) -> None:
+        """Ask each open dialog to close."""
+        for dialog in self.dialogs:
+            try:
+                dialog.request_close()
+            except Exception:
+                # an error in one dialog doesn't keep the others open.
+                pass
+
+
 class Window:
     count = 0  # useful for detecting leaks in tests
 
@@ -366,8 +402,7 @@ class Window:
         self.__shown = False
         self.__request_close = False
 
-        # Python 3.9+: should be weakref.ReferenceType[Dialog]
-        self.__dialogs: typing.List[typing.Any] = list()
+        self.__open_dialogs = OpenDialogList()
 
         # fired with this window as it closes.
         self.window_close_event = Event.Event()
@@ -567,37 +602,16 @@ class Window:
     @property
     def _dialogs(self) -> typing.Sequence[Window]:
         """Return the dialogs which are open on this window."""
-        return [dialog for dialog in (weak_dialog() for weak_dialog in self.__dialogs) if dialog is not None]
+        return self.__open_dialogs.dialogs
 
     def _close_dialogs(self) -> None:
-        # each window may have its own dialogs, but for the most part, this is used for the top level
-        # windows. request close will trigger close which will remove items from __dialogs, so be sure
-        # to copy the list so that it doesn't get modified while iterating.
-        for weak_dialog in list(self.__dialogs):
-            dialog = typing.cast("Window", weak_dialog())
-            if dialog:
-                try:
-                    dialog.request_close()
-                except Exception:
-                    pass
-        self.__dialogs = list()
+        self.__open_dialogs.close_all()
 
     def is_dialog_type_open(self, dialog_class: typing.Type[Window]) -> bool:
-        for dialog_weakref in self.__dialogs:
-            if isinstance(dialog_weakref(), dialog_class):
-                return True
-        return False
+        return self.__open_dialogs.is_dialog_type_open(dialog_class)
 
     def register_dialog(self, dialog: Window) -> None:
-        old_on_close = dialog.on_close
-
-        def close_dialog() -> None:
-            self.__dialogs.remove(weakref.ref(dialog))
-            if callable(old_on_close):
-                old_on_close()
-
-        dialog.on_close = close_dialog
-        self.__dialogs.append(weakref.ref(dialog))
+        self.__open_dialogs.register(dialog)
 
     @property
     def event_loop(self) -> asyncio.AbstractEventLoop:

@@ -374,13 +374,16 @@ class OpenDialogList:
         return any(isinstance(dialog, dialog_class) for dialog in self.dialogs)
 
     def close_all(self) -> None:
-        """Ask each open dialog to close."""
-        for dialog in self.dialogs:
-            try:
-                dialog.request_close()
-            except Exception:
-                # an error in one dialog doesn't keep the others open.
-                pass
+        """Ask each open dialog to close once, including a dialog which opens while the others close."""
+        requested_dialogs: set[Window] = set()
+        while dialogs := [dialog for dialog in self.dialogs if dialog not in requested_dialogs]:
+            for dialog in dialogs:
+                requested_dialogs.add(dialog)
+                try:
+                    dialog.request_close()
+                except Exception:
+                    # an error in one dialog doesn't keep the others open.
+                    pass
 
 
 class Window:

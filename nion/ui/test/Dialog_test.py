@@ -428,5 +428,17 @@ class TestOkCancelDialogClass(unittest.TestCase):
             self.assertEqual(["reject"], events)
 
 
+class TestModelessDialogClass(unittest.TestCase):
+
+    def test_closed_modeless_dialog_is_not_open(self) -> None:
+        with window_context() as window:
+            u = Declarative.DeclarativeUI()
+            dialog_description = u.create_modeless_dialog(u.create_label(text="hello"), title="Dialog")
+            dialog = typing.cast(Dialog.ActionDialog, Declarative.construct(window.ui, window, dialog_description, Declarative.Handler()))
+            dialog.show()
+            dialog.request_close()
+            self.assertFalse(window.is_dialog_type_open(Dialog.ActionDialog))
+
+
 if __name__ == '__main__':
     unittest.main()

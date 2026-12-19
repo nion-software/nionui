@@ -13,7 +13,6 @@ import os
 import sys
 import types
 import typing
-import weakref
 
 # local libraries
 from nion.ui import Declarative
@@ -72,8 +71,7 @@ class BaseApplication:
         self.__windows : typing.List[Window.Window] = list()
         self.__window_close_event_listeners: typing.Dict[Window.Window, Event.EventListener] = dict()
         self.__event_loop: asyncio.AbstractEventLoop | None = None
-        # Python 3.9+: typing.List[weakref.ReferenceType[Dialog]]
-        self.__dialogs : typing.List[typing.Any] = list()
+        self.__open_dialogs = Window.OpenDialogList()
 
     def initialize(self) -> None:
         self._initialize_event_loop()
@@ -236,7 +234,7 @@ class BaseApplication:
         # assumes dialogs do not prevent closing, whereas windows that are not dialog do.
         # this shows up in issue #1411, close using close box with notification dialog open.
         open_windows = set(self.__windows)
-        open_dialogs = set([dialog() for dialog in self.__dialogs if dialog()])
+        open_dialogs = set(self.__open_dialogs.dialogs)
         if not self.__prevent_close_count and not (open_windows - open_dialogs):
             # the quit can't wait for a periodic to request it: periodic is only ever driven by a
             # window-owned timer, and the last window (and its timer) is gone. ask the host to quit
@@ -295,32 +293,13 @@ class BaseApplication:
             event_loop.run_forever()
 
     def _close_dialogs(self) -> None:
-        # closing a dialog removes it from __dialogs, so iterate over a copy. a dialog which refuses to close stays in the
-        # list, so that its later close still finds it.
-        for weak_dialog in list(self.__dialogs):
-            dialog = typing.cast(Window.Window | None, weak_dialog())
-            if dialog:
-                try:
-                    dialog.request_close()
-                except Exception as e:
-                    pass
+        self.__open_dialogs.close_all()
 
     def is_dialog_type_open(self, dialog_class: typing.Type[Window.Window]) -> bool:
-        for dialog_weakref in self.__dialogs:
-            if isinstance(dialog_weakref(), dialog_class):
-                return True
-        return False
+        return self.__open_dialogs.is_dialog_type_open(dialog_class)
 
     def register_dialog(self, dialog: Window.Window) -> None:
-        old_on_close = dialog.on_close
-
-        def close_dialog() -> None:
-            if callable(old_on_close):
-                old_on_close()
-            self.__dialogs.remove(weakref.ref(dialog))
-
-        dialog.on_close = close_dialog
-        self.__dialogs.append(weakref.ref(dialog))
+        self.__open_dialogs.register(dialog)
 
     def _menu_about_to_show(self, window: Window.Window, menu: UserInterface.Menu) -> bool:
         return False

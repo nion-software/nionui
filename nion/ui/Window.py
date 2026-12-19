@@ -383,7 +383,7 @@ class OpenDialogList:
                     dialog.request_close()
                 except Exception:
                     # an error in one dialog doesn't keep the others open.
-                    pass
+                    logging.exception("Error closing dialog %s", dialog)
 
 
 class Window:

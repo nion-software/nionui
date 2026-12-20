@@ -5,6 +5,9 @@ import time
 import typing
 import unittest
 
+# third party libraries
+import numpy
+
 # local libraries
 from nion.ui import CanvasItem
 from nion.ui import CanvasUserInterface
@@ -160,6 +163,13 @@ class TestCheckBoxAndRadioButtonCanvasSizing(unittest.TestCase):
         controller.size_to_content(self.ui.get_font_metrics)
         height = controller.sizing.preferred_height_int
         self.assertEqual(height, 16)
+
+    def test_radio_button_with_icon_is_sized_to_its_icon(self) -> None:
+        controller = CanvasUserInterface.BasicRadioButtonWidgetCanvasItemController(self.ui)
+        sizes: list[Geometry.IntSize] = list()
+        controller.on_size_changed = sizes.append
+        controller.set_icon(numpy.zeros((16, 20), dtype=numpy.uint32))
+        self.assertEqual([Geometry.IntSize(width=28, height=24)], sizes, "a radio button with an icon has no size")
 
 
 class TestGroupBoxCanvas(unittest.TestCase):

@@ -2934,6 +2934,19 @@ class CanvasWindow(UserInterface.Window):
     def activate(self) -> None:
         self.__window.activate()
 
+    def raise_window(self) -> None:
+        self.__window.raise_window()
+
+    def unminimize(self) -> None:
+        self.__window.unminimize()
+
+    def lower_window(self) -> None:
+        self.__window.lower_window()
+
+    @property
+    def is_active_window(self) -> bool:
+        return self.__window.is_active_window
+
     def fill_screen(self) -> None:
         self.__window.fill_screen()
 

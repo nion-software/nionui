@@ -1225,13 +1225,56 @@ class TreeWidgetBehavior(WidgetBehavior):
         pass
 
 
+class WindowOrder:
+    """Track the stacking order of the shown test windows and which one is active, as a window system does.
+
+    A test reads the order to see which window is in front and which one has keyboard focus.
+    """
+
+    def __init__(self) -> None:
+        # the shown windows, from back to front.
+        self.windows: list[DocumentWindow] = list()
+
+        # the window which has keyboard focus, if any.
+        self.active_window: DocumentWindow | None = None
+
+    @property
+    def front_window(self) -> DocumentWindow | None:
+        """Return the window in front of the others, or None if no window is shown."""
+        return self.windows[-1] if self.windows else None
+
+    # move the window in front of the others, adding it if it isn't shown.
+    def bring_to_front(self, window: DocumentWindow) -> None:
+        if window in self.windows:
+            self.windows.remove(window)
+        self.windows.append(window)
+
+    # move a shown window behind the others.
+    def send_to_back(self, window: DocumentWindow) -> None:
+        if window in self.windows:
+            self.windows.remove(window)
+            self.windows.insert(0, window)
+
+    # remove a closed window from the order, and clear the focus if the window has it.
+    def remove(self, window: DocumentWindow) -> None:
+        if window in self.windows:
+            self.windows.remove(window)
+        if self.active_window is window:
+            self.active_window = None
+
+
 class DocumentWindow(UserInterfaceModule.Window):
 
-    def __init__(self, size: typing.Optional[Geometry.IntSize] = None):
+    def __init__(self, size: typing.Optional[Geometry.IntSize] = None, window_order: WindowOrder | None = None):
         super().__init__(None, "title")
         self.__size = size if size is not None else Geometry.IntSize(height=720, width=960)
         self.__shown_size: typing.Optional[Geometry.IntSize] = None
         self.__title: typing.Optional[str] = None
+        self.__window_order = window_order if window_order is not None else WindowOrder()
+
+    def close(self) -> None:
+        self.__window_order.remove(self)
+        super().close()
 
     def request_close(self) -> None:
         if self.on_about_to_close:
@@ -1299,9 +1342,27 @@ class DocumentWindow(UserInterfaceModule.Window):
         # keep the size it is shown with, the way a window does, so that a test can see how big it was asked to be.
         if size is not None:
             self.__shown_size = size
+        # a window system shows a new window in front of the others.
+        if self not in self.__window_order.windows:
+            self.__window_order.bring_to_front(self)
 
     def activate(self) -> None:
+        self.__window_order.bring_to_front(self)
+        self.__window_order.active_window = self
+
+    def raise_window(self) -> None:
+        self.__window_order.bring_to_front(self)
+
+    def unminimize(self) -> None:
+        # a test window can't be minimized.
         pass
+
+    def lower_window(self) -> None:
+        self.__window_order.send_to_back(self)
+
+    @property
+    def is_active_window(self) -> bool:
+        return self.__window_order.active_window is self
 
     def restore(self, geometry: str, state: str) -> None:
         pass
@@ -1405,6 +1466,7 @@ class UserInterface(UserInterfaceModule.UserInterface):
         self.popup: typing.Optional[UserInterfaceModule.Menu] = None
         self.popup_pos: typing.Optional[typing.Tuple[int, int]] = None
         self._font_metrics = make_font_metrics_for_tests()
+        self.window_order = WindowOrder()
 
     def close(self) -> None:
         pass
@@ -1432,7 +1494,7 @@ class UserInterface(UserInterfaceModule.UserInterface):
     # window elements
 
     def create_document_window(self, title: typing.Optional[str] = None, parent_window: typing.Optional[UserInterfaceModule.Window] = None) -> UserInterfaceModule.Window:
-        return DocumentWindow()
+        return DocumentWindow(window_order=self.window_order)
 
     def destroy_document_window(self, document_window: UserInterfaceModule.Window) -> None:
         document_window.close()

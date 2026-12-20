@@ -284,6 +284,12 @@ class TestApplicationWindowsClass(unittest.TestCase):
             app.periodic()
             self.assertEqual(1, quit_counting_ui.quit_count)
 
+    def test_shown_dialog_does_not_keep_application_running(self) -> None:
+        with application_context() as (app, handler):
+            app.show_dialog(Window.Window, lambda: Window.Window(app.ui, app=app))
+            handler.window.request_close()
+            self.assertEqual(1, typing.cast(QuitCountingUserInterface, app.ui).quit_count, "a dialog without a parent keeps the application running")
+
     def test_application_quitting_itself_asks_the_host_to_quit_at_once(self) -> None:
         # when the application is the one quitting, rather than the host closing its windows, there is no close to
         # re-enter, and waiting for a periodic which may not come would leave it running with no windows.

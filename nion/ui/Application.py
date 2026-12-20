@@ -298,6 +298,15 @@ class BaseApplication:
     def is_dialog_type_open(self, dialog_class: typing.Type[Window.Window]) -> bool:
         return self.__open_dialogs.is_dialog_type_open(dialog_class)
 
+    def show_dialog(self, dialog_class: type, create_dialog_fn: typing.Callable[[], Window.Window], *, key: typing.Hashable = None) -> Window.Window:
+        """Bring the application's open dialog of the class and key to the front, or create and show a new one.
+
+        See Window.OpenDialogList.show_dialog for the parameters.
+
+        Return the dialog.
+        """
+        return self.__open_dialogs.show_dialog(dialog_class, create_dialog_fn, key=key)
+
     def register_dialog(self, dialog: Window.Window) -> None:
         self.__open_dialogs.register(dialog)
 

@@ -426,8 +426,8 @@ class BasicRadioButtonWidgetCanvasItemController(RadioButtonWidgetCanvasItemCont
         self.__radio_button_canvas_item.size_to_content(self.ui.get_font_metrics)
 
         if callable(self.on_size_changed):
-            self.on_size_changed(Geometry.IntSize(width=self.__icon_button_canvas_item.sizing.preferred_width_int,
-                                                  height=self.__icon_button_canvas_item.sizing.preferred_height_int))
+            self.on_size_changed(Geometry.IntSize(width=self.__icon_button_canvas_item.layout_sizing.preferred_width_int,
+                                                  height=self.__icon_button_canvas_item.layout_sizing.preferred_height_int))
 
     def set_enabled(self, enabled: bool) -> None:
         self.__radio_button_canvas_item.enabled = enabled

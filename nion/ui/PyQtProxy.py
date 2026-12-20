@@ -3445,6 +3445,24 @@ class PyQtProxy:
         document_window.menuBar().insertMenu(before_menu.menuAction(), menu)
         return menu
 
+    def DocumentWindow_isActive(self, document_window: PyDocumentWindow) -> bool:
+        global app
+        assert app.thread() == QtCore.QThread.currentThread()
+        assert document_window is not None
+        return document_window.isActiveWindow()
+
+    def DocumentWindow_lower(self, document_window: PyDocumentWindow) -> None:
+        global app
+        assert app.thread() == QtCore.QThread.currentThread()
+        assert document_window is not None
+        document_window.lower()
+
+    def DocumentWindow_raise(self, document_window: PyDocumentWindow) -> None:
+        global app
+        assert app.thread() == QtCore.QThread.currentThread()
+        assert document_window is not None
+        document_window.raise_()
+
     def DocumentWindow_removeDockWidget(self, document_window: PyDocumentWindow, dock_widget: QtWidgets.QDockWidget) -> None:
         global app
         assert app.thread() == QtCore.QThread.currentThread()
@@ -3549,6 +3567,13 @@ class PyQtProxy:
         elif window_style == "tool":
             document_window.setWindowFlags(QtCore.Qt.WindowType.Tool | QtCore.Qt.WindowType.WindowStaysOnTopHint)
         document_window.show()
+
+    def DocumentWindow_unminimize(self, document_window: PyDocumentWindow) -> None:
+        global app
+        assert app.thread() == QtCore.QThread.currentThread()
+        assert document_window is not None
+        # clear only the minimized state, so that a window which was maximized or full screen returns to it.
+        document_window.setWindowState(document_window.windowState() & ~QtCore.Qt.WindowState.WindowMinimized)
 
     def Drag_connect(self, drag: PyDrag, object) -> None:
         global app

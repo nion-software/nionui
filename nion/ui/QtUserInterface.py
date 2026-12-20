@@ -2076,6 +2076,25 @@ class QtWindow(UserInterface.Window):
         if self.proxy.has_method("DocumentWindow_activate"):
             self.proxy.DocumentWindow_activate(self.native_document_window)
 
+    def raise_window(self) -> None:
+        if self.proxy.has_method("DocumentWindow_raise"):
+            self.proxy.DocumentWindow_raise(self.native_document_window)
+
+    def unminimize(self) -> None:
+        if self.proxy.has_method("DocumentWindow_unminimize"):
+            self.proxy.DocumentWindow_unminimize(self.native_document_window)
+
+    def lower_window(self) -> None:
+        if self.proxy.has_method("DocumentWindow_lower"):
+            self.proxy.DocumentWindow_lower(self.native_document_window)
+
+    @property
+    def is_active_window(self) -> bool:
+        if self.proxy.has_method("DocumentWindow_isActive"):
+            return bool(self.proxy.DocumentWindow_isActive(self.native_document_window))
+        # a launcher without the function can't report activation, so no window counts as active.
+        return False
+
     def fill_screen(self) -> None:
         screen_size = self.screen_size
         self.proxy.DocumentWindow_setPosition(self.native_document_window, 0, 0)

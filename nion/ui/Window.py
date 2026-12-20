@@ -751,6 +751,19 @@ class Window:
     def activate(self) -> None:
         self.__document_window.activate()
 
+    def raise_window(self) -> None:
+        """Raise the window in front of the other windows without giving it keyboard focus."""
+        self.__document_window.raise_window()
+
+    def lower_window(self) -> None:
+        """Lower the window behind the other windows."""
+        self.__document_window.lower_window()
+
+    @property
+    def is_active_window(self) -> bool:
+        """Return whether the window is the active window, as the window system reports it."""
+        return self.__document_window.is_active_window
+
     def add_menu(self, title: str, menu_id: typing.Optional[str] = None) -> UserInterface.Menu:
         menu = self.__document_window.add_menu(title, menu_id)
         # update the menu's items from their actions each time it is shown. a caller may replace this with its own callback.

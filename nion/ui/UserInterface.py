@@ -3844,6 +3844,23 @@ class Window:
     def activate(self) -> None:
         raise NotImplementedError()
 
+    # raise the window in front of the other windows without giving it keyboard focus.
+    def raise_window(self) -> None:
+        raise NotImplementedError()
+
+    # restore the window if it is minimized, keeping it maximized or full screen if it was.
+    def unminimize(self) -> None:
+        raise NotImplementedError()
+
+    # lower the window behind the other windows.
+    def lower_window(self) -> None:
+        raise NotImplementedError()
+
+    # return whether the window is the active window, as the window system reports it.
+    @property
+    def is_active_window(self) -> bool:
+        raise NotImplementedError()
+
     def fill_screen(self) -> None:
         raise NotImplementedError()
 

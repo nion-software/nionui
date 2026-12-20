@@ -357,6 +357,9 @@ class OpenDialogList:
         # each dialog maps to the listener for its close, in the order of registration.
         self.__close_listeners: dict[weakref.ReferenceType[Window], Event.EventListener] = dict()
 
+        # the dialogs which show_dialog opened, by class and key.
+        self.__shown_dialogs: dict[tuple[type, typing.Hashable], weakref.ReferenceType[Window]] = dict()
+
     @property
     def dialogs(self) -> typing.Sequence[Window]:
         """Return the open dialogs in the order of their registration."""
@@ -367,11 +370,34 @@ class OpenDialogList:
         self.__close_listeners[weakref.ref(dialog)] = dialog.window_close_event.listen(self.__handle_dialog_close)
 
     def __handle_dialog_close(self, dialog: Window) -> None:
-        self.__close_listeners.pop(weakref.ref(dialog), None)
+        weak_dialog = weakref.ref(dialog)
+        self.__close_listeners.pop(weak_dialog, None)
+        self.__shown_dialogs = {dialog_key: shown_dialog for dialog_key, shown_dialog in self.__shown_dialogs.items() if shown_dialog != weak_dialog}
 
     def is_dialog_type_open(self, dialog_class: typing.Type[Window]) -> bool:
         """Return whether an open dialog is an instance of the dialog class."""
         return any(isinstance(dialog, dialog_class) for dialog in self.dialogs)
+
+    def show_dialog(self, dialog_class: type, create_dialog_fn: typing.Callable[[], Window], *, key: typing.Hashable = None) -> Window:
+        """Bring the open dialog of the class and key to the front, or create and show a new one.
+
+        The dialog class is the class of the dialog, or of the handler which makes its window. The key distinguishes dialogs of
+        one class, such as one for each item it shows. The create_dialog_fn function creates the dialog and returns it, and may show it.
+        A new dialog which didn't register itself in this list, such as a window without a parent, is registered.
+
+        Return the dialog.
+        """
+        dialog_key = (dialog_class, key)
+        if (shown_dialog := self.__shown_dialogs.get(dialog_key)) and (dialog := shown_dialog()):
+            dialog.activate()
+            return dialog
+        dialog = create_dialog_fn()
+        if not dialog.is_shown:
+            dialog.show()
+        if weakref.ref(dialog) not in self.__close_listeners:
+            self.register(dialog)
+        self.__shown_dialogs[dialog_key] = weakref.ref(dialog)
+        return dialog
 
     def close_all(self) -> None:
         """Ask each open dialog to close once, including a dialog which opens while the others close."""
@@ -403,6 +429,7 @@ class Window:
             self.__document_window.window_style = window_style
         self.__persistent_id = persistent_id
         self.__shown = False
+        self.__show_called = False
         self.__request_close = False
 
         self.__open_dialogs = OpenDialogList()
@@ -613,6 +640,15 @@ class Window:
     def is_dialog_type_open(self, dialog_class: typing.Type[Window]) -> bool:
         return self.__open_dialogs.is_dialog_type_open(dialog_class)
 
+    def show_dialog(self, dialog_class: type, create_dialog_fn: typing.Callable[[], Window], *, key: typing.Hashable = None) -> Window:
+        """Bring this window's open dialog of the class and key to the front, or create and show a new one.
+
+        See OpenDialogList.show_dialog for the parameters.
+
+        Return the dialog.
+        """
+        return self.__open_dialogs.show_dialog(dialog_class, create_dialog_fn, key=key)
+
     def register_dialog(self, dialog: Window) -> None:
         self.__open_dialogs.register(dialog)
 
@@ -745,8 +781,14 @@ class Window:
         return self.__document_window.dock_widgets
 
     def show(self, *, size: typing.Optional[Geometry.IntSize] = None, position: typing.Optional[Geometry.IntPoint] = None) -> None:
+        self.__show_called = True
         self.__document_window.show(size=size, position=position)
         self.__document_window.activate()
+
+    @property
+    def is_shown(self) -> bool:
+        """Return whether show has been called on the window."""
+        return self.__show_called
 
     def activate(self) -> None:
         self.__document_window.activate()

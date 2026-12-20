@@ -666,3 +666,55 @@ class TestWindowActionsClass(unittest.TestCase):
         # a key shortcut can trigger the item when the state it shows is stale, so triggering it must run nothing either.
         menu_action.trigger()
         self.assertEqual((False, []), (menu_action.enabled, run_commands), "Undo is enabled or runs something although the window has nothing to undo")
+
+
+class TestWindowDialogsClass(unittest.TestCase):
+
+    def test_show_dialog_brings_open_dialog_to_front(self) -> None:
+        with window_context() as window:
+            created_dialogs: list[Window.Window] = list()
+
+            def create_dialog() -> Window.Window:
+                dialog = Window.Window(window.ui, parent_window=window)
+                created_dialogs.append(dialog)
+                return dialog
+
+            dialog = window.show_dialog(Window.Window, create_dialog)
+            covering_window = Window.Window(window.ui, parent_window=window)
+            covering_window.show()
+            try:
+                window.show_dialog(Window.Window, create_dialog)
+                self.assertEqual([dialog], created_dialogs, "choosing the dialog again opens a second one")
+                self.assertTrue(dialog.is_active_window, "choosing the dialog again doesn't activate it")
+                self.assertIs(dialog._document_window, typing.cast(TestUI.UserInterface, window.ui).window_order.front_window, "choosing the dialog again leaves it behind")
+            finally:
+                covering_window.close()
+                dialog.close()
+
+    def test_show_dialog_keeps_one_dialog_per_key(self) -> None:
+        with window_context() as window:
+
+            def create_dialog() -> Window.Window:
+                return Window.Window(window.ui, parent_window=window)
+
+            first_dialog = window.show_dialog(Window.Window, create_dialog, key="first")
+            second_dialog = window.show_dialog(Window.Window, create_dialog, key="second")
+            try:
+                self.assertIsNot(first_dialog, second_dialog, "choosing the dialog for another item brings back the dialog of the first item")
+            finally:
+                first_dialog.close()
+                second_dialog.close()
+
+    def test_show_dialog_creates_new_dialog_after_close(self) -> None:
+        with window_context() as window:
+
+            def create_dialog() -> Window.Window:
+                return Window.Window(window.ui, parent_window=window)
+
+            closed_dialog = window.show_dialog(Window.Window, create_dialog)
+            closed_dialog.request_close()
+            dialog = window.show_dialog(Window.Window, create_dialog)
+            try:
+                self.assertIsNot(closed_dialog, dialog, "choosing a closed dialog again shows nothing")
+            finally:
+                dialog.close()

@@ -2073,6 +2073,9 @@ class QtWindow(UserInterface.Window):
         self.proxy.DocumentWindow_show(self.native_document_window, self.window_style)
 
     def activate(self) -> None:
+        # unminimize and raise the window first, since activating it alone does not bring it to the front on every platform.
+        self.unminimize()
+        self.raise_window()
         if self.proxy.has_method("DocumentWindow_activate"):
             self.proxy.DocumentWindow_activate(self.native_document_window)
 

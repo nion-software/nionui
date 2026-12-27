@@ -780,6 +780,29 @@ class TestCanvasItemClass(unittest.TestCase):
             canvas_widget.focused = True
             self.assertEqual(focusable_item, canvas_item.focused_item)
 
+    def test_slider_only_steps_on_the_track_and_still_drags_from_the_thumb(self) -> None:
+        with contextlib.closing(CanvasItem.SliderCanvasItem()) as slider:
+            slider.update_layout_immediate(Geometry.IntPoint(), Geometry.IntSize(width=100, height=20))
+            slider.value = 0.5
+            modifiers = typing.cast(UserInterface.KeyboardModifiers, CanvasItem.KeyboardModifiers())
+
+            # Above, below, and beyond the ends of the track.
+            for x, y in ((25, 5), (75, 15), (1, 10), (99, 10)):
+                with self.subTest(x=x, y=y):
+                    self.assertFalse(slider.mouse_pressed(x, y, modifiers))
+                    self.assertEqual(slider.value, 0.5)
+
+            self.assertTrue(slider.mouse_pressed(25, 10, modifiers))
+            self.assertAlmostEqual(slider.value, 0.4)
+            self.assertTrue(slider.mouse_pressed(75, 10, modifiers))
+            self.assertAlmostEqual(slider.value, 0.5)
+
+            # The thumb extends above the track and can be grabbed there.
+            self.assertTrue(slider.mouse_pressed(50, 5, modifiers))
+            slider.mouse_position_changed(75, 5, modifiers)
+            self.assertTrue(slider.mouse_released(75, 5, modifiers))
+            self.assertGreater(slider.value, 0.5)
+
     def test_a_check_box_or_slider_drawn_among_other_content_does_not_take_the_focus_from_it(self) -> None:
         # these items are drawn both as controls of their own and as part of other content; only whatever draws
         # them knows which, so they are not focusable until they are told to be, and until then the focus, and the

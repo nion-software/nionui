@@ -3812,11 +3812,8 @@ class SliderCanvasItem(AbstractCanvasItem, Observable.Observable):
             self.value_change_stream.begin()
             self.update()
             return True
-        elif x < thumb_rect.left:
-            self.__adjust_thumb(-1)
-            return True
-        elif x > thumb_rect.right:
-            self.__adjust_thumb(1)
+        if get_slider_bar_rect(self.canvas_size).contains_point(pos.to_float_point()):
+            self.__adjust_thumb(-1 if x < thumb_rect.left else 1)
             return True
         return super().mouse_pressed(x, y, modifiers)
 

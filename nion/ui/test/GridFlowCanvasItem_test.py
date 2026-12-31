@@ -370,6 +370,157 @@ class TestGridFlowCanvasItemClass(unittest.TestCase):
                     self.assertEqual([column], items_at_point, f"at x={x} in {width}px")
         grid_canvas_item.close()
 
+    def test_grid_click_selects_item_under_pointer(self) -> None:
+        list_model = ListModel.ListModel[int]("items", items=list(range(5)))
+        selection = Selection.IndexedSelection()
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, selection, item_factory, GridFlowCanvasItem.GridFlowCanvasItemDelegate(), Geometry.IntSize(80, 80), key="items")
+        # three columns of 83px share the 250px width, so the second row holds the items at indexes 3 and 4.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=240))
+        grid_canvas_item.simulate_click(Geometry.IntPoint(y=120, x=160))
+        self.assertEqual({4}, selection.indexes)
+        # a click where the second row has no item keeps the selection.
+        grid_canvas_item.simulate_click(Geometry.IntPoint(y=120, x=200))
+        self.assertEqual({4}, selection.indexes)
+        # a click in the 1px strip to the right of the third column keeps the selection.
+        grid_canvas_item.simulate_click(Geometry.IntPoint(y=40, x=249))
+        self.assertEqual({4}, selection.indexes)
+        grid_canvas_item.close()
+
+    def test_grid_shows_tool_tip_of_item_under_pointer(self) -> None:
+        class ToolTipDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
+            def item_tool_tip(self, item: typing.Any) -> str | None:
+                # only the first item has a tool tip.
+                return "first" if item == 0 else None
+
+        list_model = ListModel.ListModel[int]("items", items=list(range(5)))
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, Selection.IndexedSelection(), item_factory, ToolTipDelegate(), Geometry.IntSize(80, 80), key="items")
+        # three columns of 83px share the 250px width, so the second row holds the items at indexes 3 and 4.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=240))
+        # the pointer moves over the items at indexes 0 and 1, then to where the second row has no item.
+        self.assertEqual([True, False, False], [grid_canvas_item.handle_tool_tip(x, y, 0, 0) for x, y in ((40, 40), (120, 40), (200, 120))])
+        grid_canvas_item.close()
+
+    def test_grid_drop_highlight_follows_pointer(self) -> None:
+        class DropDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
+            def can_drop_mime_data(self, mime_data: UserInterface.MimeData, action: str, drop_index: int | None) -> bool:
+                return True
+
+        list_model = ListModel.ListModel[int]("items", items=list(range(5)))
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, Selection.IndexedSelection(), item_factory, DropDelegate(), Geometry.IntSize(80, 80), key="items")
+        # three columns of 83px share the 250px width, so the second row holds the items at indexes 3 and 4.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=240))
+        mime_data = TestUI.MimeData()
+        highlighted_items = list[list[int]]()
+        # the drag moves over the items at indexes 4 and 0, then to where the second row has no item.
+        for x, y in ((160, 120), (40, 40), (200, 120)):
+            grid_canvas_item.drag_move(mime_data, x, y)
+            highlighted_items.append([canvas_item.item for canvas_item in grid_canvas_item._grid_flow_item_canvas_items if canvas_item.is_dropping])
+        self.assertEqual([[4], [0], []], highlighted_items)
+        grid_canvas_item.close()
+
+    def test_grid_double_click_reports_item_under_pointer(self) -> None:
+        double_clicked_items = list[typing.Any]()
+
+        class RecordingDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
+            def mouse_double_clicked_event(self, double_clicked_event: GridFlowCanvasItem.GridFlowCanvasItemDoubleClickedEvent) -> bool:
+                double_clicked_items.append(double_clicked_event.item)
+                return True
+
+        list_model = ListModel.ListModel[int]("items", items=list(range(5)))
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, Selection.IndexedSelection(), item_factory, RecordingDelegate(), Geometry.IntSize(80, 80), key="items")
+        # three columns of 83px share the 250px width, so the second row holds the items at indexes 3 and 4.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=240))
+        grid_canvas_item.mouse_double_clicked(40, 40, CanvasItem.KeyboardModifiers())
+        grid_canvas_item.mouse_double_clicked(200, 120, CanvasItem.KeyboardModifiers())
+        self.assertEqual([0], double_clicked_items)
+        grid_canvas_item.close()
+
+    def test_grid_drag_starts_with_selected_items(self) -> None:
+        dragged_items = list[list[str]]()
+
+        class RecordingDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
+            def drag_started_event(self, event: GridFlowCanvasItem.GridFlowCanvasItemDragStartedEvent) -> bool:
+                dragged_items.append(sorted(event.selected_items))
+                return True
+
+        list_model = ListModel.ListModel[str]("items", items=["a", "b", "c", "d", "e"])
+        selection = Selection.IndexedSelection()
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, selection, item_factory, RecordingDelegate(), Geometry.IntSize(80, 80), key="items")
+        # three columns of 83px share the 250px width, so the first row holds the items at indexes 0 to 2.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=240))
+        selection.set_multiple({0, 2, 4})
+        # a drag which starts on the selected item at index 2 carries every selected item, and one which starts on the
+        # item at index 1 carries only that item.
+        grid_canvas_item.simulate_drag(Geometry.IntPoint(y=40, x=200), Geometry.IntPoint(y=40, x=230))
+        grid_canvas_item.simulate_drag(Geometry.IntPoint(y=40, x=120), Geometry.IntPoint(y=40, x=150))
+        self.assertEqual([["a", "c", "e"], ["b"]], dragged_items)
+        grid_canvas_item.close()
+
+    def test_grid_context_menu_reports_selected_items(self) -> None:
+        context_menu_items = list[list[str]]()
+
+        class RecordingDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
+            def context_menu_event(self, event: GridFlowCanvasItem.GridFlowCanvasItemContextMenuEvent) -> bool:
+                context_menu_items.append(sorted(event.selected_items))
+                return True
+
+        list_model = ListModel.ListModel[str]("items", items=["a", "b", "c", "d", "e"])
+        selection = Selection.IndexedSelection()
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, selection, item_factory, RecordingDelegate(), Geometry.IntSize(80, 80), key="items")
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=240))
+        selection.set_multiple({0, 2, 4})
+        # a context menu on the selected item at index 2 reports every selected item, and one on the item at index 1
+        # reports only that item.
+        grid_canvas_item._grid_flow_item_canvas_items[2].context_menu_event(5, 5, 0, 0)
+        grid_canvas_item._grid_flow_item_canvas_items[1].context_menu_event(5, 5, 0, 0)
+        self.assertEqual([["a", "c", "e"], ["b"]], context_menu_items)
+        grid_canvas_item.close()
+
+    def test_grid_drop_highlight_moves_after_removal(self) -> None:
+        class DropDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
+            def can_drop_mime_data(self, mime_data: UserInterface.MimeData, action: str, drop_index: int | None) -> bool:
+                return True
+
+        list_model = ListModel.ListModel[int]("items", items=list(range(5)))
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, Selection.IndexedSelection(), item_factory, DropDelegate(), Geometry.IntSize(80, 80), key="items")
+        # three columns of 83px share the 250px width, so the second row holds the items at indexes 3 and 4.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=240))
+        mime_data = TestUI.MimeData()
+        # an item before the highlighted item is removed during the drag, and the drag then moves to the first item.
+        grid_canvas_item.drag_move(mime_data, 160, 120)
+        list_model.remove_item(0)
+        grid_canvas_item.drag_move(mime_data, 40, 40)
+        self.assertEqual([1], [canvas_item.item for canvas_item in grid_canvas_item._grid_flow_item_canvas_items if canvas_item.is_dropping])
+        grid_canvas_item.close()
+
     def test_item_canvas_items_in_view_of_a_grid_are_the_items_scrolled_into_view(self) -> None:
         list_model = ListModel.ListModel[int]("items", items=list(range(1000)))
 

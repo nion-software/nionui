@@ -350,6 +350,9 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         self.__mouse_position: Geometry.IntPoint | None = None
         self.__mouse_dragging = False
         self.__drop_index: int | None = None
+        # remember the canvas item which shows the drop, so that a change of drop index changes only that canvas item
+        # and the new one. it is confined to the main thread.
+        self.__drop_canvas_item: GridFlowItemCanvasItem | None = None
 
         # the items in view changed event is fired when the items in view may have changed, such as by scrolling,
         # resizing, or inserting or removing items. layout changes are made on render threads, so it is fired on any
@@ -421,6 +424,9 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
                 self.remove_canvas_item(grid_flow_item_canvas_item, index=index)
                 self.__grid_flow_item_canvas_items.pop(index)
                 self.__selected_canvas_items.discard(grid_flow_item_canvas_item)
+                # a removed canvas item no longer shows the drop.
+                if grid_flow_item_canvas_item is self.__drop_canvas_item:
+                    self.__drop_canvas_item = None
                 if not self.__is_shared_selection:
                     self.__selection.remove_index(index)
                 self.__needs_handle_selection_changed = True
@@ -784,9 +790,12 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
 
     def _show_drop_index(self, drop_index: int | None) -> None:
         """Show where a drop would land. The item it would land on is the one which shows it."""
+        if self.__drop_canvas_item:
+            self.__drop_canvas_item.is_dropping = False
         grid_flow_item_canvas_items = self.__grid_flow_item_canvas_items
-        for index, grid_flow_item_canvas_item in enumerate(grid_flow_item_canvas_items):
-            grid_flow_item_canvas_item.is_dropping = index == drop_index
+        self.__drop_canvas_item = grid_flow_item_canvas_items[drop_index] if drop_index is not None and 0 <= drop_index < len(grid_flow_item_canvas_items) else None
+        if self.__drop_canvas_item:
+            self.__drop_canvas_item.is_dropping = True
 
     def __set_drop_index(self, drop_index: int | None) -> None:
         # only one place shows the drop at a time: the one the drop would land on.

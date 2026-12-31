@@ -533,13 +533,18 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
             canvas_item.is_selected = True
         self.__selected_canvas_items = selected_canvas_items
 
-    def __grid_flow_item_at_point(self, p: Geometry.IntPoint) -> GridFlowItemCanvasItem | None:
+    def __get_item_index_at_point(self, p: Geometry.IntPoint) -> int | None:
+        # return the index of the item whose rect contains p, or None when no item contains p.
         canvas_bounds = self.canvas_bounds
-        if canvas_bounds:
-            for index, canvas_item in enumerate(self.__grid_flow_item_canvas_items):
-                canvas_rect = self._get_grid_flow_item_canvas_rect(index, canvas_bounds.size)
-                if canvas_rect and canvas_rect.contains_point(p):
-                    return canvas_item
+        return self.__get_item_index_at_point_for_canvas_size(p, canvas_bounds.size) if canvas_bounds else None
+
+    def __get_item_index_at_point_for_canvas_size(self, p: Geometry.IntPoint, canvas_size: Geometry.IntSize) -> int | None:
+        # return the index of the item whose rect in a layout of canvas_size contains p, or None when no item contains
+        # p. a caller which also uses the item's rect passes the canvas size it read, since a render thread can change
+        # the layout between two reads.
+        index = self._get_index_for_point(p, canvas_size)
+        if 0 <= index < len(self.__grid_flow_item_canvas_items) and self._get_grid_flow_item_canvas_rect(index, canvas_size).contains_point(p):
+            return index
         return None
 
     def _get_grid_flow_item_canvas_rect(self, index: int, canvas_size: Geometry.IntSize) -> Geometry.IntRect:
@@ -548,8 +553,8 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
     def _get_index_for_point(self, p: Geometry.IntPoint, canvas_size: Geometry.IntSize) -> int:
         """Return the index of the item at p, in the flow order of _get_grid_flow_item_canvas_rect.
 
-        A subclass returns an index which agrees with _get_grid_flow_item_canvas_rect, since a search of the items near
-        a rect depends on it.
+        A subclass returns an index which agrees with _get_grid_flow_item_canvas_rect, since finding the item at a point
+        and searching the items near a rect both depend on it.
         """
         raise NotImplementedError()
 
@@ -557,24 +562,23 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         canvas_items: typing.List[CanvasItem.AbstractCanvasItem] = []
         canvas_bounds = self.canvas_bounds
         if canvas_bounds:
-            index = self._get_index_for_point(Geometry.IntPoint(x=x, y=y), canvas_bounds.size)
-            if index < len(self.__grid_flow_item_canvas_items):
-                child_canvas_rect = self._get_grid_flow_item_canvas_rect(index, canvas_bounds.size)
+            p = Geometry.IntPoint(x=x, y=y)
+            index = self.__get_item_index_at_point_for_canvas_size(p, canvas_bounds.size)
+            if index is not None:
                 canvas_item = self.__grid_flow_item_canvas_items[index]
-                canvas_point = Geometry.IntPoint(x=x, y=y) - child_canvas_rect.origin
-                if child_canvas_rect.contains_point(Geometry.IntPoint(x=x, y=y)):
-                    canvas_items.extend(canvas_item.canvas_items_at_point(canvas_point.x, canvas_point.y))
-                    canvas_items.append(canvas_item)
-            if canvas_bounds.contains_point(Geometry.IntPoint(x=x, y=y)):
+                canvas_point = p - self._get_grid_flow_item_canvas_rect(index, canvas_bounds.size).origin
+                canvas_items.extend(canvas_item.canvas_items_at_point(canvas_point.x, canvas_point.y))
+                canvas_items.append(canvas_item)
+            if canvas_bounds.contains_point(p):
                 canvas_items.append(self)
         return canvas_items
 
     def mouse_double_clicked(self, x: int, y: int, modifiers: UserInterface.KeyboardModifiers) -> bool:
         # a double click on an unselected item first selects only that item, so the item double clicked is always
         # selected when the delegate is told about it. returns True when the double click is on an item.
-        canvas_item = self.__grid_flow_item_at_point(Geometry.IntPoint(x=x, y=y))
-        if canvas_item:
-            mouse_index = self.__grid_flow_item_canvas_items.index(canvas_item)
+        mouse_index = self.__get_item_index_at_point(Geometry.IntPoint(x=x, y=y))
+        if mouse_index is not None:
+            canvas_item = self.__grid_flow_item_canvas_items[mouse_index]
             if not self.__selection.contains(mouse_index):
                 self.__selection.set(mouse_index)
                 self.handle_select()
@@ -584,10 +588,10 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         return super().mouse_double_clicked(x, y, modifiers)
 
     def mouse_pressed(self, x: int, y: int, modifiers: UserInterface.KeyboardModifiers) -> bool:
-        canvas_item = self.__grid_flow_item_at_point(Geometry.IntPoint(x=x, y=y))
-        if canvas_item:
-            self.__mouse_index = self.__grid_flow_item_canvas_items.index(canvas_item)
-            self.__mouse_canvas_item = canvas_item
+        mouse_index = self.__get_item_index_at_point(Geometry.IntPoint(x=x, y=y))
+        if mouse_index is not None:
+            self.__mouse_index = mouse_index
+            self.__mouse_canvas_item = self.__grid_flow_item_canvas_items[mouse_index]
             self.__mouse_pressed = True
             if not modifiers.shift and not modifiers.control:
                 self.__mouse_pressed_for_dragging = True
@@ -641,9 +645,9 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         return self.__delegate.context_menu_event(GridFlowCanvasItemContextMenuEvent(item, selected_items, p, gp))
 
     def handle_tool_tip(self, x: int, y: int, gx: int, gy: int) -> bool:
-        canvas_item = self.__grid_flow_item_at_point(Geometry.IntPoint(x=x, y=y))
-        if canvas_item:
-            text = canvas_item.tool_tip
+        mouse_index = self.__get_item_index_at_point(Geometry.IntPoint(x=x, y=y))
+        if mouse_index is not None:
+            text = self.__grid_flow_item_canvas_items[mouse_index].tool_tip
             if text:
                 self.show_tool_tip_text(text, gx, gy)
                 return True
@@ -796,9 +800,9 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         return self.__drop_index
 
     def __get_mouse_index(self, x: int, y: int) -> int:
-        canvas_item = self.__grid_flow_item_at_point(Geometry.IntPoint(x=x, y=y))
-        if canvas_item:
-            mouse_index = self.__grid_flow_item_canvas_items.index(canvas_item)
+        item_index = self.__get_item_index_at_point(Geometry.IntPoint(x=x, y=y))
+        if item_index is not None:
+            mouse_index = item_index
         elif x <= 0 or y <= 0:
             mouse_index = 0
         else:

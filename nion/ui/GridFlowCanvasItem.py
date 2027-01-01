@@ -227,6 +227,11 @@ class GridFlowCanvasItemDoubleClickedEvent:
 
 @dataclasses.dataclass
 class GridFlowCanvasItemContextMenuEvent:
+    """A request for a context menu on an item in a grid.
+
+    item is the item under the pointer. selected_items are the selected items in index order when item is one of them,
+    and only item otherwise. p is the position of the request in the grid and gp is its position on the screen.
+    """
     item: typing.Any
     selected_items: typing.Sequence[typing.Any]
     p: Geometry.IntPoint
@@ -262,6 +267,12 @@ class GridFlowCanvasItemSelectEvent:
 
 @dataclasses.dataclass
 class GridFlowCanvasItemDragStartedEvent:
+    """A drag which starts on an item in a grid.
+
+    item is the item on which the drag starts. selected_items are the selected items in index order when item is one of
+    them, and only item otherwise. p is the position of the pointer in the grid when the drag starts and modifiers are
+    the keyboard modifiers held then.
+    """
     item: typing.Any
     selected_items: typing.Sequence[typing.Any]
     p: Geometry.IntPoint
@@ -618,7 +629,7 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
                 base_container = self._base_container
                 if base_container:
                     base_container._bypass_request_focus()
-                selected_items = [self.__list_model.items[index] for index in self.__selection.indexes]
+                _, selected_items = self.__get_anchor_item_and_selected_items()
                 selected_items = selected_items if self.__mouse_canvas_item.item in selected_items else [self.__mouse_canvas_item.item]
                 if self.__delegate.drag_started_event(GridFlowCanvasItemDragStartedEvent(self.__mouse_canvas_item.item, selected_items, Geometry.IntPoint(x=x, y=y), modifiers)):
                     # once a drag starts, mouse release will not be called; call it here instead
@@ -646,7 +657,7 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         self.__mouse_dragging = False
 
     def _handle_context_menu_event(self, item: typing.Any, p: Geometry.IntPoint, gp: Geometry.IntPoint) -> bool:
-        selected_items = [self.__list_model.items[index] for index in self.__selection.indexes]
+        _, selected_items = self.__get_anchor_item_and_selected_items()
         selected_items = selected_items if item in selected_items else [item]
         return self.__delegate.context_menu_event(GridFlowCanvasItemContextMenuEvent(item, selected_items, p, gp))
 
@@ -884,10 +895,10 @@ class GridFlowCanvasItem(CanvasItem.CanvasItemComposition):
         return self.__delegate.get_delete_action(GridFlowCanvasItemDeleteEvent(item, selected_items))
 
     def __get_anchor_item_and_selected_items(self) -> tuple[typing.Any, typing.Sequence[typing.Any]]:
-        """Return the anchor item and the selected items, for an event about the selection.
+        """Return the anchor item and the selected items.
 
         The selected items are in index order. The anchor can be an item which is no longer selected, so the anchor item
-        is None when the anchor isn't one of the selected items, and an event never names an unselected item.
+        is None when the anchor isn't one of the selected items.
 
         The two values are returned as a tuple, since they differ in kind.
         """

@@ -500,6 +500,51 @@ class TestGridFlowCanvasItemClass(unittest.TestCase):
         self.assertEqual([["a", "c", "e"], ["b"]], context_menu_items)
         grid_canvas_item.close()
 
+    def test_grid_drag_orders_items_by_index(self) -> None:
+        dragged_items = list[list[str]]()
+
+        class RecordingDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
+            def drag_started_event(self, event: GridFlowCanvasItem.GridFlowCanvasItemDragStartedEvent) -> bool:
+                dragged_items.append(list(event.selected_items))
+                return True
+
+        list_model = ListModel.ListModel[str]("items", items=["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"])
+        selection = Selection.IndexedSelection()
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, selection, item_factory, RecordingDelegate(), Geometry.IntSize(80, 80), key="items")
+        # three columns of 83px share the 250px width, so the item at index 1 is in the middle of the first row.
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=320))
+        # the set of selected indexes yields 8 before 1.
+        selection.set_multiple({1, 8})
+        grid_canvas_item.simulate_drag(Geometry.IntPoint(y=40, x=120), Geometry.IntPoint(y=40, x=150))
+        self.assertEqual([["b", "i"]], dragged_items)
+        grid_canvas_item.close()
+
+    def test_grid_context_menu_orders_items_by_index(self) -> None:
+        context_menu_items = list[list[str]]()
+
+        class RecordingDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
+            def context_menu_event(self, event: GridFlowCanvasItem.GridFlowCanvasItemContextMenuEvent) -> bool:
+                context_menu_items.append(list(event.selected_items))
+                return True
+
+        list_model = ListModel.ListModel[str]("items", items=["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"])
+        selection = Selection.IndexedSelection()
+
+        def item_factory(item: typing.Any, is_selected_model: typing.Any) -> CanvasItem.AbstractCanvasItem:
+            return CanvasItem.EmptyCanvasItem()
+
+        grid_canvas_item = GridCanvasItem.GridCanvasItem2(list_model, selection, item_factory, RecordingDelegate(), Geometry.IntSize(80, 80), key="items")
+        grid_canvas_item.update_layout(Geometry.IntPoint(), Geometry.IntSize(width=250, height=320))
+        # the set of selected indexes yields 8 before 1.
+        selection.set_multiple({1, 8})
+        grid_canvas_item._grid_flow_item_canvas_items[1].context_menu_event(5, 5, 0, 0)
+        self.assertEqual([["b", "i"]], context_menu_items)
+        grid_canvas_item.close()
+
     def test_grid_drop_highlight_moves_after_removal(self) -> None:
         class DropDelegate(GridFlowCanvasItem.GridFlowCanvasItemDelegate):
             def can_drop_mime_data(self, mime_data: UserInterface.MimeData, action: str, drop_index: int | None) -> bool:
